@@ -81,11 +81,23 @@ eval design and agent topology belong to ai-engineering-mentor if installed)
 - The LLM provider is the most volatile dependency: models, pricing, limits and SDKs change
   monthly. Always behind a domain-named port (protected variation, case "external dependency").
 - Model output is untrusted input: request structured output and validate it at the adapter;
-  never let raw text drive writes or actions unvalidated.
+  never let raw text drive writes or actions unvalidated. Critical application invariants are
+  enforced independently of model compliance (schema validation at the adapter, authorization
+  and business rules in code).
 - Treat calls as unreliable network I/O: timeouts, retries with backoff, idempotency, fallback
   model/provider where it matters, cost and latency metrics, tracing.
 - Model ids, prompts and parameters are configuration (versioned), not code in use cases.
-- Evals are contract tests for the LLM port: run them against every adapter/model change.
+- Distinguish deterministic LLM-port contracts from probabilistic model capabilities.
+  - Verify deterministic adapter and runtime behavior (timeouts, retries, error mapping,
+    serialization, schema validation, wiring) with scripted models, fakes, contract tests and
+    recorded outputs.
+  - Run targeted live evaluations when a change materially affects model inputs (prompts,
+    context assembly), model selection, inference configuration, or a required semantic
+    capability (extraction quality, classification accuracy, tool-call behavior).
+  - A change to timeout handling, error mapping, serialization or infrastructure wiring does
+    not automatically require model requalification.
+  - Apply the project's qualification policy to production readiness; this skill does not
+    trigger it on its own.
 - Agentic workflows are still software: tools are ports, orchestration is a use case, state
   lives outside the process for elasticity — the same GRASP/SOLID reasoning applies.
 

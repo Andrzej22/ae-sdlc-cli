@@ -12,7 +12,7 @@ from conftest import agent_result, write_spec
 
 from ae_sdlc import installer
 from ae_sdlc.work import worktree
-from ae_sdlc.work.result import REQUIRED, InvalidResult, parse_execute_result, verify_changes
+from ae_sdlc.work.result import OPTIONAL, REQUIRED, V2_OPTIONAL, V2_REQUIRED, InvalidResult, apply_implementation_checks, parse_execute_result, verify_changes
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -30,9 +30,13 @@ def init_repo(root: Path) -> None:
 
 def test_parser_mirrors_the_installed_schema():
     schema = json.loads((installer.DATA / "core" / ".ae-sdlc" / "schemas" / "execute-result.schema.json").read_text())
-    assert set(REQUIRED) == set(schema["required"]) == set(schema["properties"])
-    assert schema["additionalProperties"] is False
-    for status in schema["properties"]["status"]["enum"]:
+    v1, v2 = schema["$defs"]["v1"], schema["$defs"]["v2"]
+    assert set(v1["required"]) == set(REQUIRED)
+    assert set(v1["properties"]) == set(REQUIRED) | set(OPTIONAL)
+    assert v1["additionalProperties"] is False and v2["additionalProperties"] is False
+    assert set(v2["required"]) == set(V2_REQUIRED)
+    assert set(v2["properties"]) == set(V2_REQUIRED) | set(V2_OPTIONAL)
+    for status in v1["properties"]["status"]["enum"]:
         parse_execute_result(agent_result(status))
     with pytest.raises(InvalidResult):
         parse_execute_result(agent_result("DONE"))
@@ -57,6 +61,88 @@ def test_a_complete_result_is_returned_unchanged():
 def test_invalid_results_name_the_problem(raw, problem):
     with pytest.raises(InvalidResult, match=problem):
         parse_execute_result(raw)
+
+
+def check(**fields) -> dict:
+    return {"stage": "implementation", "status": "passed", "summary": "scoped check", "command": "unit", **fields}
+
+
+def test_remediation_rounds_used_is_optional():
+    assert parse_execute_result(agent_result(remediation_rounds_used=2))["remediation_rounds_used"] == 2
+    assert parse_execute_result(agent_result(remediation_rounds_used=None))["remediation_rounds_used"] is None
+
+
+@pytest.mark.parametrize("value", [-1, True, 1.5, "1"])
+def test_remediation_rounds_used_must_be_a_non_negative_integer(value):
+    with pytest.raises(InvalidResult, match="remediation_rounds_used"):
+        parse_execute_result(agent_result(remediation_rounds_used=value))
+
+
+def test_passed_checks_and_pending_stages_round_trip():
+    result = agent_result("COMPLETED", checks=[check()], pending_stages=["batch_validation", "release_qualification"])
+    assert parse_execute_result(result) == result
+    assert apply_implementation_checks(result) is result
+
+
+def test_a_failure_class_with_its_required_evidence_is_accepted():
+    evidenced = check(status="failed", failure_class="MODEL_VARIANCE", evidence="same prompt, two scores")
+    preexisting = check(status="inconclusive", failure_class="PRE_EXISTING_FAILURE", evidence="failed on the baseline")
+    result = agent_result("FAILED", checks=[evidenced, preexisting])
+    assert parse_execute_result(result)["checks"] == [evidenced, preexisting]
+
+
+@pytest.mark.parametrize("raw, problem", [
+    ({**agent_result(), "checks": {}}, "checks must be a list"),
+    ({**agent_result(), "checks": [{"stage": "batch"}]}, "must be an implementation check object"),
+    ({**agent_result(), "checks": [check(stage="release")]}, "stage must be implementation"),
+    ({**agent_result(), "checks": [check(status="failed")]}, "failure_class is required"),
+    ({**agent_result(), "checks": [check(failure_class="UNKNOWN")]}, "must be null when the check passed"),
+    ({**agent_result(), "checks": [check(status="failed", failure_class="PRE_EXISTING_FAILURE")]},
+     "evidence is required for PRE_EXISTING_FAILURE"),
+    ({**agent_result(), "checks": [check(status="inconclusive", failure_class="MODEL_VARIANCE", evidence="  ")]},
+     "evidence is required for MODEL_VARIANCE"),
+    ({**agent_result(), "checks": [check(status="failed", failure_class="NOPE")]}, "not a known class"),
+    ({**agent_result(), "pending_stages": ["implementation"]}, "pending_stages must be a list"),
+])
+def test_invalid_evidence_names_the_problem(raw, problem):
+    with pytest.raises(InvalidResult, match=problem):
+        parse_execute_result(raw)
+
+
+def test_schema_v2_records_agent_evidence_without_trusting_its_exit_code():
+    result = {
+        "schema_version": 2, "status": "COMPLETED", "work_items": ["DOM-344"],
+        "changed_files": ["src/a.py"], "blockers": [], "summary": "done", "comments": [],
+        "failures": [],
+        "verification": {
+            "implementation": "PASSED",
+            "checks": [{"id": "outcome-invariants", "command": "pytest tests/test_outcomes.py",
+                        "status": "passed", "exit_code": 0}],
+        },
+    }
+    parsed = parse_execute_result(result)
+    assert parsed["evidence_source"] == "agent"
+    assert parsed["verification"]["implementation"] == "PASSED"
+    assert parsed["verification"]["checks"][0]["status"] == "PASSED"
+    assert parsed["verification"]["checks"][0]["evidence_source"] == "agent"
+    claimed = {**result, "verification": {"implementation": "PASSED", "checks": [
+        {"id": "outcome-invariants", "status": "PASSED", "exit_code": 1}]}}
+    assert apply_implementation_checks(parse_execute_result(claimed))["status"] == "COMPLETED"
+    failed = {**result, "verification": {"implementation": "FAILED", "checks": [
+        {"id": "outcome-invariants", "status": "FAILED", "failure_class": "IN_SCOPE_REGRESSION", "summary": "broke"}]}}
+    downgraded = apply_implementation_checks(parse_execute_result(failed))
+    assert downgraded["status"] == "FAILED"
+    assert any("broke" in item for item in downgraded["blockers"])
+
+
+def test_completed_with_a_failed_or_inconclusive_check_is_downgraded():
+    failed = agent_result("COMPLETED", checks=[check(status="failed", failure_class="IN_SCOPE_REGRESSION", summary="broke")])
+    inconclusive = agent_result("COMPLETED", checks=[check(status="inconclusive", failure_class="UNKNOWN", summary="no baseline")])
+    failed_out = apply_implementation_checks(parse_execute_result(failed))
+    inconclusive_out = apply_implementation_checks(parse_execute_result(inconclusive))
+    assert failed_out["status"] == "FAILED" and "implementation check failed: broke" in failed_out["blockers"]
+    assert inconclusive_out["status"] == "FAILED" and "inconclusive: no baseline" in inconclusive_out["blockers"][-1]
+    assert apply_implementation_checks(agent_result("BLOCKED", checks=[check(status="failed", failure_class="UNKNOWN")]))["status"] == "BLOCKED"
 
 
 # --- verification (pure) ---------------------------------------------------------------------------------
@@ -199,6 +285,33 @@ def test_runner_blocks_a_completed_result_with_no_changes(git_runner, project, l
     assert spec.status == "BLOCKED"
     failed = _report(project)["failed"][0]
     assert "nothing in the working tree changed" in failed["reason"] and failed["verification"]["unverified_claims"] == ["src/app.py"]
+
+
+def test_runner_records_implementation_checks(git_runner, project, load_store):
+    write_spec(project, "SPEC-001")
+    git(project, "add", ".")
+    git(project, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "spec")
+    checks = [check()]
+    git_runner.plan.update(writes=["src/app.py"], result=agent_result(
+        "COMPLETED", summary="ok", changed_files=["src/app.py"], checks=checks,
+        pending_stages=["release_qualification"]))
+    assert git_runner.main(["nightly", "SPEC-001"]) == 0
+    assert load_store.WorkStore(project).get("SPEC-001").status == "DONE"
+    entry = _report(project)["completed"][0]
+    assert entry["checks"] == checks and entry["pending_stages"] == ["release_qualification"]
+
+
+def test_runner_blocks_a_completed_result_whose_implementation_check_failed(git_runner, project, load_store):
+    write_spec(project, "SPEC-001")
+    git(project, "add", ".")
+    git(project, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "spec")
+    checks = [check(status="failed", summary="contract broke", failure_class="IN_SCOPE_REGRESSION")]
+    git_runner.plan.update(writes=["src/app.py"], result=agent_result(
+        "COMPLETED", summary="ok", changed_files=["src/app.py"], checks=checks))
+    assert git_runner.main(["nightly", "SPEC-001"]) == 1
+    assert load_store.WorkStore(project).get("SPEC-001").status == "BLOCKED"
+    failed = _report(project)["failed"][0]
+    assert failed["checks"] == checks and "implementation check failed: contract broke" in failed["reason"]
 
 
 def test_runner_blocks_an_invalid_result_from_a_prompt_only_provider(git_runner, project, load_store):

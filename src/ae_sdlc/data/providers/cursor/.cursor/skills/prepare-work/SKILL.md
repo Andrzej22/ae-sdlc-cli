@@ -37,11 +37,47 @@ no application code) override anything the supporting skills suggest.
    - genuinely independent implementation chunks -> epic + multiple specs (an epic needs at least two specs: on Linear it becomes a Project, which must not hold a single issue).
 6. Do **not** mechanically create stories/tasks for backend/frontend/database/tests.
 7. For any feature touching an entity, design the client-facing API (see "Client API Design Rule" in AGENTS.md): CRUD completeness, access management, role/permissions in responses, list filtering/pagination, error codes. Record it in the spec's "API Surface" section and list deferred endpoints explicitly.
-8. Write observable acceptance criteria and relevant negative/boundary behavior.
-9. Mark a spec `READY` only when implementation can proceed without inventing material product behavior.
+8. Write observable acceptance criteria and relevant negative/boundary behavior. Assign each criterion to the verification stage that proves it, and record the minimum sufficient evidence for that stage (see Verification Planning). A criterion that spans stages needs separate evidence for each.
+9. Mark a spec `READY` only when implementation can proceed without inventing material product behavior. A missing verification capability, recorded explicitly, is not by itself a blocking question.
 10. Write the content as JSON to `.ae-sdlc-runtime/publish.json` (format below) and run `ae-sdlc work publish --json-file .ae-sdlc-runtime/publish.json`. It works the same on every backend. Do not write epic/spec files under `docs/product/` yourself.
 11. Use the IDs and URLs the command returns; never invent an ID. On a non-zero exit, nothing is confirmed except what `partial` lists: fix the cause and publish the same document again, which does not duplicate work.
 12. Stop before application-code implementation.
+
+## Verification Planning
+
+Every specification must define the minimum sufficient evidence required to establish its acceptance criteria. The spec states the behavior and the evidence. `.ae-sdlc/verification.toml` states how and when that evidence is collected. Do not put executable commands in the spec.
+
+Separate verification requirements into:
+
+- **Implementation verification:** evidence required before the selected implementation can be considered complete.
+- **Batch validation:** evidence required to establish integration and cross-component compatibility.
+- **Release qualification:** evidence required before deployment or feature enablement.
+
+Assign every acceptance criterion to the stage that proves it. When a criterion spans more than one stage, record separate evidence for each stage.
+
+Determine verification scope from behavioral impact, affected contracts, risk, and project verification policy. These profiles are five ways to choose that scope, not five workflows. V4 combines with another profile when both apply, for example `V3+V4` for a security-sensitive prompt change.
+
+| Profile | Change type | Implementation verification |
+|---|---|---|
+| V0 | Documentation, mechanical changes | Relevant static checks |
+| V1 | Deterministic application logic | Unit, contract, relevant integration |
+| V2 | AI runtime and orchestration | Deterministic tests, scripted models, replay |
+| V3 | AI capabilities, prompts, extraction, retrieval | Targeted live evals and deterministic tests |
+| V4 | Security, privacy, data integrity | Relevant mandatory security and invariant tests |
+
+Do not require global live evaluations or full release qualification for ordinary implementation specifications.
+
+When a specification changes model-facing behavior, include targeted model-quality evidence at the implementation stage where necessary to establish functional correctness.
+
+Security, authorization, privacy, data integrity, and destructive-operation invariants must not be deferred solely to reduce development cost.
+
+Prefer existing tests and verification commands over introducing redundant checks.
+
+For each required verification activity, identify its purpose, execution stage, and expected evidence.
+
+Do not invent unsupported commands or evaluation infrastructure. Missing verification capabilities must be recorded explicitly.
+
+Keep specifications proportional to the complexity and risk of the requested change. Omit verification stages the change does not need.
 
 ## Publish format
 

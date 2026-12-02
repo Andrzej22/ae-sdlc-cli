@@ -6,7 +6,9 @@ Installed by `ae-sdlc init`. One shared set of durable artifacts, one skill set,
 
 - `prepare-work` — turn a prompt or existing item into durable epic/spec artifacts.
 - `execute-work` — implement a spec, several specs, or an epic with a minimal runtime path.
-- `run-workflow` — run a named unattended workflow over READY specs.
+- `validate-work` — run the project validation checks for a checkpoint.
+- `qualify-work` — run the project qualification checks for a validated checkpoint.
+- `run-workflow` — run a named unattended workflow over READY specs, then its enabled verification stages.
 - `work-status` — inspect durable work state.
 
 How each agent invokes them is listed in `AGENTS.md` (`/name` for Claude Code, Cursor, opencode and Antigravity; `$name` for Codex).
@@ -18,6 +20,8 @@ ae-sdlc status [--ready|--blocked] [SCOPE]
 ae-sdlc prepare-work "<request>"
 ae-sdlc execute-work SPEC-001
 ae-sdlc workflow nightly EPIC-001
+ae-sdlc validate-work [--checkpoint ID]
+ae-sdlc qualify-work --checkpoint ID
 ae-sdlc validate
 ```
 
@@ -33,7 +37,7 @@ Work items are stored locally by default, or in Linear or Jira. See [WORK_BACKEN
 ```text
 docs/product/            epics and executable specs
 docs/project-memory/     cross-cutting project knowledge
-.ae-sdlc/                artifact-store config, result schemas, workflows, manifest
+.ae-sdlc/                artifact-store config, verification policy, result schemas, workflows, manifest
 scripts/ae-sdlc/         work_store, runner, validator, providers/<name>.py adapters
 ```
 

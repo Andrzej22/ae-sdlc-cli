@@ -1,24 +1,129 @@
 {
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["status", "work_items", "changed_files", "command_run", "blockers", "summary", "comments"],
-  "properties": {
-    "status": {"enum": ["COMPLETED", "PARTIAL", "BLOCKED", "FAILED", "NEEDS_INPUT"]},
-    "work_items": {"type": "array", "items": {"type": "string"}},
-    "changed_files": {"type": "array", "items": {"type": "string"}},
-    "command_run": {"type": ["string", "null"]},
-    "blockers": {"type": "array", "items": {"type": "string"}},
-    "summary": {"type": "string"},
-    "comments": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["work_item_id", "text"],
-        "properties": {
-          "work_item_id": {"type": "string"},
-          "text": {"type": "string"}
+  "oneOf": [
+    {"$ref": "#/$defs/v1"},
+    {"$ref": "#/$defs/v2"}
+  ],
+  "$defs": {
+    "comment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["work_item_id", "text"],
+      "properties": {
+        "work_item_id": {"type": "string"},
+        "text": {"type": "string"}
+      }
+    },
+    "v1Check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "status", "summary", "command"],
+      "properties": {
+        "stage": {"enum": ["implementation"]},
+        "status": {"enum": ["passed", "failed", "inconclusive"]},
+        "summary": {"type": "string"},
+        "command": {"type": ["string", "null"]},
+        "failure_class": {"enum": [
+          "IN_SCOPE_REGRESSION", "OUT_OF_SCOPE_REGRESSION", "PRE_EXISTING_FAILURE", "MODEL_VARIANCE",
+          "EVALUATOR_DEFECT", "STALE_EVIDENCE", "INFRASTRUCTURE_FAILURE", "UNKNOWN", null
+        ]},
+        "evidence": {"type": ["string", "null"]}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"enum": ["failed", "inconclusive"]}}, "required": ["status"]},
+          "then": {"required": ["failure_class"], "properties": {"failure_class": {"type": "string"}}}
+        },
+        {
+          "if": {"properties": {"status": {"const": "passed"}}, "required": ["status"]},
+          "then": {"properties": {"failure_class": {"type": "null"}}}
+        },
+        {
+          "if": {
+            "properties": {"failure_class": {"enum": ["PRE_EXISTING_FAILURE", "MODEL_VARIANCE"]}},
+            "required": ["failure_class"]
+          },
+          "then": {"required": ["evidence"], "properties": {"evidence": {"type": "string", "minLength": 1}}}
         }
+      ]
+    },
+    "v2Check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "status"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "command": {"type": ["string", "null"]},
+        "status": {"enum": ["NOT_REQUIRED", "PENDING", "PASSED", "FAILED", "INCONCLUSIVE", "STALE"]},
+        "exit_code": {"type": ["integer", "null"]},
+        "summary": {"type": "string"},
+        "failure_class": {"enum": [
+          "IN_SCOPE_REGRESSION", "OUT_OF_SCOPE_REGRESSION", "PRE_EXISTING_FAILURE", "MODEL_VARIANCE",
+          "EVALUATOR_DEFECT", "STALE_EVIDENCE", "INFRASTRUCTURE_FAILURE", "UNKNOWN", null
+        ]},
+        "evidence": {"type": ["string", "null"]},
+        "evidence_source": {"const": "agent"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"status": {"enum": ["FAILED", "INCONCLUSIVE"]}}, "required": ["status"]},
+          "then": {"required": ["failure_class"], "properties": {"failure_class": {"type": "string"}}}
+        },
+        {
+          "if": {"properties": {"status": {"const": "PASSED"}}, "required": ["status"]},
+          "then": {"properties": {"failure_class": {"type": "null"}}}
+        },
+        {
+          "if": {
+            "properties": {"failure_class": {"enum": ["PRE_EXISTING_FAILURE", "MODEL_VARIANCE"]}},
+            "required": ["failure_class"]
+          },
+          "then": {"required": ["evidence"], "properties": {"evidence": {"type": "string", "minLength": 1}}}
+        }
+      ]
+    },
+    "v1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "work_items", "changed_files", "command_run", "blockers", "summary", "comments"],
+      "properties": {
+        "schema_version": {"const": 1},
+        "status": {"enum": ["COMPLETED", "PARTIAL", "BLOCKED", "FAILED", "NEEDS_INPUT"]},
+        "work_items": {"type": "array", "items": {"type": "string"}},
+        "changed_files": {"type": "array", "items": {"type": "string"}},
+        "command_run": {"type": ["string", "null"]},
+        "blockers": {"type": "array", "items": {"type": "string"}},
+        "summary": {"type": "string"},
+        "checks": {"type": "array", "items": {"$ref": "#/$defs/v1Check"}},
+        "pending_stages": {"type": "array", "items": {"enum": ["batch_validation", "release_qualification"]}},
+        "remediation_rounds_used": {"type": ["integer", "null"], "minimum": 0},
+        "comments": {"type": "array", "items": {"$ref": "#/$defs/comment"}}
+      }
+    },
+    "v2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "status", "work_items", "changed_files", "blockers", "summary", "comments", "verification", "failures"],
+      "properties": {
+        "schema_version": {"const": 2},
+        "status": {"enum": ["COMPLETED", "PARTIAL", "BLOCKED", "FAILED", "NEEDS_INPUT"]},
+        "work_items": {"type": "array", "items": {"type": "string"}},
+        "changed_files": {"type": "array", "items": {"type": "string"}},
+        "blockers": {"type": "array", "items": {"type": "string"}},
+        "summary": {"type": "string"},
+        "comments": {"type": "array", "items": {"$ref": "#/$defs/comment"}},
+        "verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["implementation"],
+          "properties": {
+            "implementation": {"enum": ["NOT_REQUIRED", "PENDING", "PASSED", "FAILED", "INCONCLUSIVE", "STALE"]},
+            "checks": {"type": "array", "items": {"$ref": "#/$defs/v2Check"}}
+          }
+        },
+        "failures": {"type": "array", "items": {"type": "string"}},
+        "pending_stages": {"type": "array", "items": {"enum": ["batch_validation", "release_qualification"]}},
+        "remediation_rounds_used": {"type": ["integer", "null"], "minimum": 0},
+        "evidence_source": {"const": "agent"}
       }
     }
   }

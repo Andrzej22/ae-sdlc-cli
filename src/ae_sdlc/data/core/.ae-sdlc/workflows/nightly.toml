@@ -1,3 +1,5 @@
+# Verification checkpoints and their checks live in ../verification.toml.
+# [batch], [qualification] and [remediation] schedule those checks. Commands stay in the policy.
 name = "nightly"
 max_specs = 10
 continue_on_failure = true
@@ -5,6 +7,19 @@ parallelism = 1
 
 [selection]
 status = "READY"
+
+[batch]
+size = 4
+validate_on_completion = true
+validate_final_partial_batch = true
+
+[qualification]
+trigger = "workflow_end"
+required = false
+
+[remediation]
+mode = "report_only"
+max_attempts = 0
 
 [comments]
 limit = 20

@@ -8,7 +8,9 @@ from pathlib import Path
 from . import __version__, installer
 
 # Commands implemented by the ./ae-sdlc file that `init` writes into a repository.
-_PROJECT_COMMANDS = {"prepare-work", "execute-work", "workflow", "status", "validate", "backend", "work"}
+_PROJECT_COMMANDS = {
+    "prepare-work", "execute-work", "validate-work", "qualify-work", "workflow", "status", "validate", "backend", "work",
+}
 
 _PROJECT_HELP = """
 Inside a repository, after ae-sdlc init:
@@ -18,6 +20,8 @@ Inside a repository, after ae-sdlc init:
   ae-sdlc prepare-work "<request>"
   ae-sdlc execute-work SPEC-001
   ae-sdlc workflow nightly EPIC-001
+  ae-sdlc validate-work [--checkpoint ID]
+  ae-sdlc qualify-work --checkpoint ID
   ae-sdlc backend {connect,use,show,doctor}
 
 ae-sdlc <command> --help shows that command's options.

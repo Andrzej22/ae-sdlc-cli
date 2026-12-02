@@ -17,6 +17,7 @@ from typing import Any
 
 from .backend import CapabilityMissing, InvalidTransition, RevisionConflict, WorkConfigError, WorkItemNotFound
 from .linear_status import BLOCKED_LABEL, CANCELED, StatusMapping, build_status_mapping
+from .markers import metadata_evidence
 from .mcp.capabilities import invoke, is_available, operation
 from .mcp.client import McpClient, ToolResponse
 from .mcp.doctor import rows
@@ -157,7 +158,7 @@ class LinearWorkBackend:
             status=self.mapping.canonical(state, state_type, labels), parent_id=parent,
             revision=row.get("updatedAt"), url=row.get("url"),
             metadata={"state": state, "labels": labels, "op_key": op, "managed": MARKER_LABEL in labels,
-                      "entity": "issue"},
+                      "entity": "issue", **metadata_evidence({}, description)},
         )
 
     def _issue_key(self, ref: str | None) -> str | None:
@@ -180,7 +181,8 @@ class LinearWorkBackend:
             id=str(key), kind="epic", title=row.get("name"), description=description,
             status=_PROJECT_READ_STATE.get(state.lower(), state),
             revision=row.get("updatedAt"), url=row.get("url"),
-            metadata={"state": state, "op_key": op, "managed": op is not None, "entity": "project"},
+            metadata={"state": state, "op_key": op, "managed": op is not None, "entity": "project",
+                      **metadata_evidence({}, description)},
         )
 
     def _comment(self, row: dict, work_id: str) -> WorkComment:

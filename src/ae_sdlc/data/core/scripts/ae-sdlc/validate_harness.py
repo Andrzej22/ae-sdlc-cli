@@ -13,7 +13,7 @@ import providers
 errors: list[str] = []
 warnings: list[str] = []
 
-SKILLS = ["prepare-work", "execute-work", "run-workflow", "work-status"]
+SKILLS = ["prepare-work", "execute-work", "validate-work", "qualify-work", "run-workflow", "work-status"]
 required = [
     "AGENTS.md", "ae-sdlc",
     ".ae-sdlc/manifest.json",
@@ -21,11 +21,13 @@ required = [
     ".ae-sdlc/schemas/prepare-result.schema.json",
     ".ae-sdlc/schemas/execute-result.schema.json",
     ".ae-sdlc/workflows/nightly.toml",
+    ".ae-sdlc/verification.toml",
     "scripts/ae-sdlc/work_store.py",
     "scripts/ae-sdlc/run_workflow.py",
     "scripts/ae-sdlc/validate_harness.py",
     "scripts/ae-sdlc/providers/__init__.py",
     "docs/ae-sdlc/ARCHITECTURE.md",
+    "docs/ae-sdlc/VERIFICATION_POLICY.md",
     "docs/ae-sdlc/ARTIFACT_STORE.md",
     "docs/product/README.md",
 ]
@@ -94,6 +96,11 @@ for rel in json_files:
         json.loads((R / rel).read_text(encoding="utf-8"))
     except Exception as exc:
         errors.append(f"invalid JSON {rel}: {exc}")
+
+try:
+    tomllib.loads((R / ".ae-sdlc" / "verification.toml").read_text(encoding="utf-8"))
+except Exception as exc:
+    errors.append(f"invalid TOML .ae-sdlc/verification.toml: {exc}")
 
 for p in (R / ".ae-sdlc" / "workflows").glob("*.toml"):
     try:

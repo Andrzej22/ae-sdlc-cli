@@ -4,6 +4,7 @@ work_item_id: <EPIC-ID>
 title: <title>
 status: DRAFT
 source_of_truth: repository
+exit_requirements: []
 ---
 
 # Epic: <title>

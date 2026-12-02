@@ -49,12 +49,12 @@ run-workflow = deterministic scheduler, one fresh headless agent run per ready s
 work-status  = deterministic query, no model
 ```
 
-`execute-work` implements the coherent change, runs at most one targeted command, and only when the spec
-requires it or a very cheap syntax or test check is needed to know the code runs. It then updates the
-status and stops. Tests may still be written as part of the implementation when the spec asks for them;
-that is different from a separate verification phase afterwards. Several related specs in one
-interactive invocation are implemented as one batch. For many independent specs, use `run-workflow`, so
-that each gets a fresh, bounded context.
+`execute-work` implements the selected spec and runs the scoped implementation checks that spec requires.
+The check set is bounded by behavior, risk, time, and the remediation budget. A full suite runs only when
+the spec or the project verification policy requires it. Each spec gets its own result and evidence, even
+when related specs share an interactive session. `COMPLETED` means the implementation evidence passed, or
+the spec required none. Batch validation and release qualification stay pending and are not started here.
+For many independent specs, use `run-workflow`, so that each gets a fresh, bounded context.
 
 ## Install
 

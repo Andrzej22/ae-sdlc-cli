@@ -1,0 +1,20 @@
+# Project verification policy. Checks are argv arrays executed without a shell.
+# Absent stages are not passes. Enable a stage only after listing its checks.
+# See docs/ae-sdlc/VERIFICATION_POLICY.md.
+
+schema_version = 1
+
+[implementation]
+require_scoped_verification = true
+require_diff_review = true
+max_remediation_rounds = 3
+max_live_remediation_rounds = 1
+
+[validation]
+enabled = false
+max_specs_per_batch = 4
+max_remediation_rounds = 2
+
+[qualification]
+enabled = false
+max_remediation_rounds = 1

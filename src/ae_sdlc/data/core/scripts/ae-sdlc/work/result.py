@@ -11,11 +11,31 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-from .models import RunOutcome
+from .models import RunOutcome, VerificationStatus
 
 REQUIRED = ("status", "work_items", "changed_files", "command_run", "blockers", "summary", "comments")
+OPTIONAL = ("checks", "pending_stages", "remediation_rounds_used", "schema_version")
+V2_REQUIRED = ("schema_version", "status", "work_items", "changed_files", "blockers", "summary", "comments",
+               "verification", "failures")
+V2_OPTIONAL = ("pending_stages", "remediation_rounds_used", "evidence_source")
 _STRING_LISTS = ("work_items", "changed_files", "blockers")
 _COMMENT_KEYS = frozenset({"work_item_id", "text"})
+_CHECK_KEYS = frozenset({"stage", "status", "summary", "command", "failure_class", "evidence"})
+_CHECK_REQUIRED = frozenset({"stage", "status", "summary", "command"})
+_V2_CHECK_KEYS = frozenset({"id", "command", "status", "exit_code", "summary", "failure_class", "evidence", "evidence_source"})
+_V2_CHECK_REQUIRED = frozenset({"id", "status"})
+_STATUS_WORDS = {
+    "passed": VerificationStatus.PASSED, "failed": VerificationStatus.FAILED,
+    "inconclusive": VerificationStatus.INCONCLUSIVE, "pending": VerificationStatus.PENDING,
+    "not_required": VerificationStatus.NOT_REQUIRED, "stale": VerificationStatus.STALE,
+    **{item.value: item for item in VerificationStatus},
+}
+_FAILURE_CLASSES = frozenset({
+    "IN_SCOPE_REGRESSION", "OUT_OF_SCOPE_REGRESSION", "PRE_EXISTING_FAILURE", "MODEL_VARIANCE",
+    "EVALUATOR_DEFECT", "STALE_EVIDENCE", "INFRASTRUCTURE_FAILURE", "UNKNOWN",
+})
+_EVIDENCE_REQUIRED = frozenset({"PRE_EXISTING_FAILURE", "MODEL_VARIANCE"})
+_PENDING_STAGES = frozenset({"batch_validation", "release_qualification"})
 _MAX_LISTED = 20
 
 
@@ -24,11 +44,119 @@ def failed_result(reason: str, summary: str = "") -> dict:
             "blockers": [reason], "summary": summary, "comments": []}
 
 
+def evidence_problems(raw: dict) -> list[str]:
+    """Problems in the optional implementation evidence. Absent fields are valid."""
+    problems: list[str] = []
+    if "checks" in raw:
+        problems += _check_problems(raw["checks"])
+    if "pending_stages" in raw:
+        problems += _pending_problems(raw["pending_stages"])
+    if "remediation_rounds_used" in raw:
+        problems += _rounds_problems(raw["remediation_rounds_used"])
+    return problems
+
+
+def _check_problems(checks: object) -> list[str]:
+    if not isinstance(checks, list):
+        return ["checks must be a list of implementation check objects"]
+    problems = []
+    for index, check in enumerate(checks):
+        where = f"checks[{index}]"
+        if not isinstance(check, dict) or not _CHECK_REQUIRED <= set(check) <= _CHECK_KEYS:
+            problems.append(f"{where} must be an implementation check object")
+            continue
+        if check["stage"] != "implementation":
+            problems.append(f"{where}.stage must be implementation")
+        status = check["status"]
+        if status not in {"passed", "failed", "inconclusive"}:
+            problems.append(f"{where}.status must be passed, failed, or inconclusive")
+        if not isinstance(check["summary"], str):
+            problems.append(f"{where}.summary must be a string")
+        if not (check["command"] is None or isinstance(check["command"], str)):
+            problems.append(f"{where}.command must be a string or null")
+        failure = check.get("failure_class")
+        if "failure_class" in check and failure is not None and failure not in _FAILURE_CLASSES:
+            problems.append(f"{where}.failure_class is not a known class")
+        if status in {"failed", "inconclusive"} and failure not in _FAILURE_CLASSES:
+            problems.append(f"{where}.failure_class is required when the check did not pass")
+        if status == "passed" and failure is not None:
+            problems.append(f"{where}.failure_class must be null when the check passed")
+        evidence = check.get("evidence")
+        if "evidence" in check and evidence is not None and not isinstance(evidence, str):
+            problems.append(f"{where}.evidence must be a string or null")
+        if failure in _EVIDENCE_REQUIRED and not (isinstance(evidence, str) and evidence.strip()):
+            problems.append(f"{where}.evidence is required for {failure}")
+    return problems
+
+
+def _rounds_problems(rounds: object) -> list[str]:
+    if rounds is not None and (isinstance(rounds, bool) or not isinstance(rounds, int) or rounds < 0):
+        return ["remediation_rounds_used must be a non-negative integer or null"]
+    return []
+
+
+def _pending_problems(stages: object) -> list[str]:
+    if not isinstance(stages, list) or not all(isinstance(stage, str) and stage in _PENDING_STAGES for stage in stages):
+        return ["pending_stages must be a list of batch_validation and release_qualification"]
+    return []
+
+
+def apply_implementation_checks(result: dict) -> dict:
+    """Turn COMPLETED into FAILED when an implementation check failed or is inconclusive.
+
+    A missing or empty check list leaves the result unchanged: a spec may require no check.
+    `exit_code` on an agent-reported check is not runner evidence and does not decide this.
+    """
+    if result.get("status") != RunOutcome.COMPLETED:
+        return result
+    checks = list(result.get("checks") or [])
+    verification = result.get("verification")
+    implementation = None
+    if isinstance(verification, dict):
+        implementation = _STATUS_WORDS.get(str(verification.get("implementation")))
+        checks.extend(verification.get("checks") or [])
+    bad = [check for check in checks if _STATUS_WORDS.get(str(check.get("status"))) in
+           {VerificationStatus.FAILED, VerificationStatus.INCONCLUSIVE}]
+    if implementation in {VerificationStatus.FAILED, VerificationStatus.INCONCLUSIVE}:
+        bad.append({"status": implementation.value, "summary": "implementation evidence"})
+    if not bad:
+        return result
+    reasons = [f"implementation check {str(check.get('status')).lower()}: {check.get('summary') or 'no summary'}" for check in bad]
+    return {**result, "status": RunOutcome.FAILED.value, "blockers": [*result.get("blockers", []), *reasons]}
+
+
 def _problems(raw: object) -> list[str]:
     if not isinstance(raw, dict):
         return ["the result is not a JSON object"]
+    version = raw.get("schema_version", 1)
+    if version == 2:
+        return _problems_v2(raw)
+    if version != 1:
+        return ["schema_version must be 1 or 2"]
     problems = [f"missing field: {k}" for k in REQUIRED if k not in raw]
-    problems += [f"unexpected field: {k}" for k in sorted(set(raw) - set(REQUIRED))]
+    problems += [f"unexpected field: {k}" for k in sorted(set(raw) - set(REQUIRED) - set(OPTIONAL))]
+    problems += evidence_problems(raw)
+    problems += _common_problems(raw)
+    return problems
+
+
+def _problems_v2(raw: dict) -> list[str]:
+    problems = [f"missing field: {k}" for k in V2_REQUIRED if k not in raw]
+    problems += [f"unexpected field: {k}" for k in sorted(set(raw) - set(V2_REQUIRED) - set(V2_OPTIONAL))]
+    if raw.get("schema_version") != 2:
+        problems.append("schema_version must be 2")
+    if "evidence_source" in raw and raw["evidence_source"] != "agent":
+        problems.append("evidence_source on an execute result must be agent")
+    problems += _common_problems(raw)
+    if "failures" in raw and not (isinstance(raw["failures"], list) and all(isinstance(item, str) for item in raw["failures"])):
+        problems.append("failures must be a list of strings")
+    if "verification" in raw:
+        problems += _verification_problems(raw["verification"])
+    return problems
+
+
+def _common_problems(raw: dict) -> list[str]:
+    problems = []
     if "status" in raw and raw["status"] not in set(RunOutcome):
         problems.append(f"status must be one of {', '.join(RunOutcome)}")
     for key in _STRING_LISTS:
@@ -39,10 +167,62 @@ def _problems(raw: object) -> list[str]:
     if "summary" in raw and not isinstance(raw["summary"], str):
         problems.append("summary must be a string")
     comments = raw.get("comments", [])
-    if not isinstance(comments, list) or not all(
+    if "comments" in raw and (not isinstance(comments, list) or not all(
             isinstance(c, dict) and set(c) == _COMMENT_KEYS and all(isinstance(v, str) for v in c.values())
-            for c in comments):
+            for c in comments)):
         problems.append("comments must be a list of {work_item_id, text} string objects")
+    return problems
+
+
+def _verification_problems(verification: object) -> list[str]:
+    if not isinstance(verification, dict):
+        return ["verification must be an object"]
+    allowed = {"implementation", "checks"}
+    problems = [f"verification unexpected field: {key}" for key in sorted(set(verification) - allowed)]
+    if "implementation" not in verification:
+        problems.append("missing field: verification.implementation")
+    elif verification["implementation"] not in _STATUS_WORDS:
+        problems.append("verification.implementation must be a verification status")
+    checks = verification.get("checks", [])
+    if "checks" in verification and not isinstance(checks, list):
+        problems.append("verification.checks must be a list")
+        return problems
+    for index, check in enumerate(checks if isinstance(checks, list) else []):
+        problems += _v2_check_problems(check, f"verification.checks[{index}]")
+    return problems
+
+
+def _v2_check_problems(check: object, where: str) -> list[str]:
+    if not isinstance(check, dict) or not _V2_CHECK_REQUIRED <= set(check) <= _V2_CHECK_KEYS:
+        return [f"{where} must be a verification check"]
+    problems = []
+    if not isinstance(check["id"], str) or not check["id"] or not set(check["id"]) <= set(
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"):
+        problems.append(f"{where}.id must be a token of letters, digits, '.', '_' or '-'")
+    status = _STATUS_WORDS.get(str(check["status"]))
+    if status is None:
+        problems.append(f"{where}.status must be a verification status")
+    if "command" in check and not (check["command"] is None or isinstance(check["command"], str)):
+        problems.append(f"{where}.command must be a string or null")
+    if "exit_code" in check and check["exit_code"] is not None and (
+            isinstance(check["exit_code"], bool) or not isinstance(check["exit_code"], int)):
+        problems.append(f"{where}.exit_code must be an integer or null")
+    if "summary" in check and not isinstance(check["summary"], str):
+        problems.append(f"{where}.summary must be a string")
+    if "evidence_source" in check and check["evidence_source"] != "agent":
+        problems.append(f"{where}.evidence_source must be agent")
+    failure = check.get("failure_class")
+    if "failure_class" in check and failure is not None and failure not in _FAILURE_CLASSES:
+        problems.append(f"{where}.failure_class is not a known class")
+    if status in {VerificationStatus.FAILED, VerificationStatus.INCONCLUSIVE} and failure not in _FAILURE_CLASSES:
+        problems.append(f"{where}.failure_class is required when the check did not pass")
+    if status == VerificationStatus.PASSED and failure is not None:
+        problems.append(f"{where}.failure_class must be null when the check passed")
+    evidence = check.get("evidence")
+    if "evidence" in check and evidence is not None and not isinstance(evidence, str):
+        problems.append(f"{where}.evidence must be a string or null")
+    if failure in _EVIDENCE_REQUIRED and not (isinstance(evidence, str) and evidence.strip()):
+        problems.append(f"{where}.evidence is required for {failure}")
     return problems
 
 
@@ -51,11 +231,44 @@ class InvalidResult(ValueError):
 
 
 def parse_execute_result(raw: object) -> dict:
-    """Return the result if it satisfies the schema; otherwise raise InvalidResult naming every problem."""
+    """Return the result if it satisfies schema v1 or v2; otherwise raise InvalidResult."""
     problems = _problems(raw)
     if problems:
         raise InvalidResult("invalid structured result: " + "; ".join(problems))
+    if isinstance(raw, dict) and raw.get("schema_version") == 2:
+        return _normalize_v2(raw)
     return dict(raw)  # type: ignore[arg-type]  # validated above
+
+
+def coerce_execute_result(raw: object) -> dict:
+    """Parse a finish payload with the runner's rules.
+
+    Interactive finish used to omit bookkeeping fields. Those still default, so an old result file
+    finishes, but check evidence is judged by the same parser as a headless run.
+    """
+    if not isinstance(raw, dict):
+        raise InvalidResult("the result is not a JSON object")
+    if raw.get("schema_version") == 2:
+        return parse_execute_result(raw)
+    filled = dict(raw)
+    for key, value in (("work_items", []), ("changed_files", []), ("command_run", None),
+                       ("blockers", []), ("summary", ""), ("comments", [])):
+        filled.setdefault(key, value)
+    return parse_execute_result(filled)
+
+
+def _normalize_v2(raw: dict) -> dict:
+    verification = dict(raw["verification"])
+    verification["implementation"] = _STATUS_WORDS[str(verification["implementation"])].value
+    verification["checks"] = [_normalize_v2_check(check) for check in verification.get("checks", [])]
+    return {**raw, "evidence_source": "agent", "verification": verification}
+
+
+def _normalize_v2_check(check: dict) -> dict:
+    normalized = dict(check)
+    normalized["status"] = _STATUS_WORDS[str(check["status"])].value
+    normalized["evidence_source"] = "agent"
+    return normalized
 
 
 def _normalize(path: str, root: Path) -> str:

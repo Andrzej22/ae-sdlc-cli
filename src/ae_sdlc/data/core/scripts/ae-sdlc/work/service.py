@@ -6,8 +6,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .backend import InvalidInput, InvalidTransition, RevisionConflict, WorkBackend, WorkBackendError, WorkItemNotFound
+from .checkpoints import requirements_met, spec_gate_met, status_summary_lines
 from .models import SATISFIES_DEPENDENCY, RunOutcome, Status, WorkComment, WorkItem
 from .pending import PendingUpdates
+from .remediation import record_implementation_rounds
+from .result import InvalidResult, apply_implementation_checks, coerce_execute_result
 
 _STATUS_ORDER = [Status.DRAFT, Status.READY, Status.IN_PROGRESS, Status.REVIEW, Status.BLOCKED, Status.DONE]
 EXECUTION_FAILED_PREFIX = "Execution failed: "
@@ -56,6 +59,7 @@ def decide_outcome(exit_code: int, result: dict, fallback_reason: str,
 class WorkService:
     def __init__(self, backend: WorkBackend, root: Path | None = None):
         self.backend = backend
+        self.root = root
         self.pending = PendingUpdates(root) if root else None
 
     @property
@@ -69,9 +73,22 @@ class WorkService:
         except WorkItemNotFound:
             return False
 
+    def _gate(self, spec: WorkItem) -> str:
+        gate = spec.metadata.get("dependency_gate") or "implementation"
+        return gate if gate in {"implementation", "validation", "qualification"} else "implementation"
+
+    def _dependency_satisfied(self, spec: WorkItem, dependency_id: str) -> bool:
+        """DONE or REVIEW is enough, unless this spec asks for validation or qualification evidence."""
+        if not self._dependency_done(dependency_id):
+            return False
+        gate = self._gate(spec)
+        if gate == "implementation":
+            return True
+        return spec_gate_met(self.root, dependency_id, gate)
+
     def eligible_specs(self, scope: str, status: str = Status.READY) -> list[WorkItem]:
         specs = self.backend.list_specs(scope, status=status)
-        return [s for s in specs if all(self._dependency_done(d) for d in s.dependencies)]
+        return [s for s in specs if all(self._dependency_satisfied(s, d) for d in s.dependencies)]
 
     def prepare_execution_context(self, work_id: str, comment_limit: int | None = None) -> ExecutionContext:
         item = self.backend.get(work_id)
@@ -110,11 +127,15 @@ class WorkService:
         return context
 
     def _require_dependencies_done(self, context: ExecutionContext) -> None:
-        met = {d.id for d in context.dependencies if d.status in SATISFIES_DEPENDENCY}
-        unmet = [d for d in context.item.dependencies if d not in met]
-        if unmet:
-            raise InvalidTransition(f"{context.item.id} is waiting for dependencies that are not DONE or in REVIEW: "
-                                    f"{', '.join(unmet)}")
+        unmet = [d for d in context.item.dependencies if not self._dependency_satisfied(context.item, d)]
+        if not unmet:
+            return
+        gate = self._gate(context.item)
+        if gate == "implementation":
+            detail = "not DONE or in REVIEW"
+        else:
+            detail = f"not {gate}-ready"
+        raise InvalidTransition(f"{context.item.id} is waiting for dependencies that are {detail}: {', '.join(unmet)}")
 
     def apply_update(self, update: dict) -> list[dict]:
         """Apply an owed update and return the comments the tracker refused for good.
@@ -165,10 +186,19 @@ class WorkService:
         return self.backend.transition(item.id, Status.READY)
 
     def epic_progress(self, epic_id: str) -> dict:
-        """Count an epic's specs. It is complete only when it has specs and all of them are DONE."""
-        counts = Counter(str(s.status) for s in self.backend.list_specs(epic_id))
+        """Count an epic's specs. It is complete only when every spec is DONE and its exit evidence holds.
+
+        An epic without exit_requirements is complete when every spec is DONE, as before.
+        """
+        epic = self.backend.get(epic_id)
+        specs = self.backend.list_specs(epic_id)
+        counts = Counter(str(s.status) for s in specs)
         total = sum(counts.values())
-        return {"id": epic_id, "total": total, "counts": dict(counts), "complete": total > 0 and counts[Status.DONE] == total}
+        requirements = [item for item in epic.metadata.get("exit_requirements") or [] if item in {"validation", "qualification"}]
+        evidence = requirements_met(self.root, [s.id for s in specs], requirements) if requirements else True
+        done = total > 0 and counts[Status.DONE] == total
+        return {"id": epic_id, "total": total, "counts": dict(counts), "complete": done and evidence,
+                "exit_requirements": requirements, "evidence_ready": evidence}
 
     def list_scope(self, scope: str, status: str | None = None, eligible: bool = False) -> list[WorkItem]:
         """Like list_specs, but a mistyped scope is an error rather than an empty result."""
@@ -205,15 +235,11 @@ class WorkService:
         """
         if not isinstance(result, dict):
             raise InvalidInput("the result must be a JSON object")
+        try:
+            result = apply_implementation_checks(coerce_execute_result(result))
+        except InvalidResult as exc:
+            raise InvalidInput(str(exc)) from None
         outcome = result.get("status")
-        if outcome not in set(RunOutcome):
-            raise InvalidInput(f"result status must be one of {', '.join(RunOutcome)}")
-        blockers = result.get("blockers", [])
-        if not isinstance(blockers, list) or not all(isinstance(b, str) for b in blockers):
-            raise InvalidInput("result blockers must be a list of strings")
-        if not isinstance(result.get("summary", ""), str):
-            raise InvalidInput("result summary must be a string")
-
         item = self.backend.get(work_id)
         completed = outcome == RunOutcome.COMPLETED
         target = self.completion_status if completed else Status.BLOCKED
@@ -225,6 +251,8 @@ class WorkService:
         if item.status != Status.IN_PROGRESS:
             raise InvalidTransition(f"{item.id} is {item.status}; only an IN_PROGRESS spec can be finished")
         finished = self.finish_execution(item.id, 0, result, fallback_reason=f"agent reported {outcome}")
+        if self.pending is not None:
+            record_implementation_rounds(self.pending.root, item.id, result)
         return self.backend.get(item.id), finished, False
 
     def _items_in_scope(self, scope: str | None) -> list[WorkItem]:
@@ -252,3 +280,10 @@ class WorkService:
                 extra += f" blocker={r.blocker}" if r.blocker else ""
                 lines.append(f"  {r.id} [{r.kind}] {r.title}{extra}")
         return lines
+
+    def workflow_status_lines(self, scope: str | None = None) -> list[str]:
+        """Checkpoint evidence for this scope. Empty until a checkpoint lists one of its specs."""
+        if self.root is None:
+            return []
+        specs = [(item.id, item.status) for item in self._items_in_scope(scope) if item.kind == "spec"]
+        return status_summary_lines(self.root, specs)

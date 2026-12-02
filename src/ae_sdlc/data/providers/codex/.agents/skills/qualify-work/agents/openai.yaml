@@ -1,0 +1,3 @@
+interface:
+  display_name: "qualify-work"
+  short_description: "Run the project qualification checks for a checkpoint."

@@ -16,6 +16,8 @@ from work import commands as work_commands
 from work.backend import WorkBackendError
 from work.config import backend_name, load_backend, read_config, set_backend
 from work.delegate import run_backend_command, run_package_command
+from work.checkpoints import qualify_work, validate_work
+from work.runner import sandbox_mode
 from work.service import WorkService
 import providers
 import run_workflow
@@ -60,6 +62,25 @@ def local_service():
     yield WorkService(load_backend(ROOT), root=ROOT)
 
 
+def run_verification(kind: str, checkpoint: str | None, remediate: bool, provider: str | None) -> int:
+    """Run policy checks in this checkout. Remediation is the only path that starts an agent."""
+    if remediate:
+        sandbox_mode(False)  # an unattended agent needs a declared sandbox; no opt-out on this command
+
+    def run_agent(prompt: str):
+        adapter = providers.load(providers.resolve(provider))
+        adapter.check_cli()
+        schema = ROOT / ".ae-sdlc" / "schemas" / "execute-result.schema.json"
+        return adapter.run("execute-work", "remediation", prompt, schema, None, background=True)
+
+    if kind == "validation":
+        code, document = validate_work(ROOT, checkpoint, remediate=remediate, run_agent=run_agent if remediate else None)
+    else:
+        code, document = qualify_work(ROOT, checkpoint or "", remediate=remediate, run_agent=run_agent if remediate else None)
+    print(json.dumps(document, indent=2, ensure_ascii=False))
+    return code
+
+
 def run_work(argv: list[str]) -> int:
     """Parse here so usage errors and --help need no installed package; a remote backend gets the raw arguments."""
     args = work_commands.parse(argv)
@@ -101,6 +122,16 @@ def main() -> int:
     g.add_argument("--blocked", action="store_true")
 
     sub.add_parser("validate")
+
+    p = sub.add_parser("validate-work", help="run project validation checks against a checkpoint")
+    p.add_argument("--checkpoint", help="checkpoint to validate; omit to use the current workspace")
+    p.add_argument("--remediate", action="store_true",
+                   help="spend one policy remediation round on the failed checks, then rerun those checks")
+
+    p = sub.add_parser("qualify-work", help="run project qualification checks against a validated checkpoint")
+    p.add_argument("--checkpoint", required=True)
+    p.add_argument("--remediate", action="store_true",
+                   help="spend one policy remediation round on the failed checks, then rerun those checks")
 
     p = sub.add_parser("backend", help="select and verify where work is stored")
     backend = p.add_subparsers(dest="backend_cmd", required=True)
@@ -164,15 +195,24 @@ def main() -> int:
                 scope_args = [a.scope] if a.scope else []
                 return run_package_command(ROOT, Path(__file__), ["status", *scope_args,
                                                                   *(["--status", only] if only else [])])
-            service = WorkService(load_backend(ROOT))
+            service = WorkService(load_backend(ROOT), root=ROOT)
         except WorkBackendError as exc:
             raise SystemExit(str(exc))
         for line in service.status_lines(a.scope, only_status=only):
             print(line)
+        extra = service.workflow_status_lines(a.scope)
+        if extra:
+            print()
+            for line in extra:
+                print(line)
         return 0
 
     if a.cmd == "validate":
         return subprocess.run([sys.executable, str(SCRIPTS / "validate_harness.py")], cwd=ROOT).returncode
+
+    if a.cmd in {"validate-work", "qualify-work"}:
+        kind = "validation" if a.cmd == "validate-work" else "qualification"
+        return run_verification(kind, a.checkpoint, a.remediate, a.provider)
 
     return 2
 

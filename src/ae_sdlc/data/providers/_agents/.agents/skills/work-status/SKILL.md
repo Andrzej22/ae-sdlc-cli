@@ -18,4 +18,4 @@ ae-sdlc status --ready
 ae-sdlc status --blocked
 ```
 
-This is a deterministic query of the active work backend. Do not implement code.
+This is a deterministic query of the active work backend and of checkpoint evidence under `.ae-sdlc-runtime/checkpoints/`. It prints implementation counts, validation, qualification, and release readiness when a checkpoint exists. Do not implement code.

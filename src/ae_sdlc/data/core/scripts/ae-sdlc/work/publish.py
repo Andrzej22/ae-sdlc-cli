@@ -9,10 +9,13 @@ from __future__ import annotations
 from typing import Any
 
 from .backend import InvalidInput, InvalidTransition, WorkBackend, WorkBackendError
-from .models import Status, WorkItem
+from .markers import embed_evidence
+from .models import DEPENDENCY_GATES, EXIT_REQUIREMENTS, Status, WorkItem
 
-_EPIC_KEYS = {"id", "title", "description", "status", "expected_revision"}
-_SPEC_KEYS = _EPIC_KEYS | {"ref", "depends_on"}
+_COMMON_KEYS = {"id", "title", "description", "status", "expected_revision"}
+_EPIC_KEYS = _COMMON_KEYS | {"exit_requirements"}
+_SPEC_KEYS = _COMMON_KEYS | {"ref", "depends_on", "dependency_gate"}
+_TEXT_SKIP = {"depends_on", "dependency_gate", "exit_requirements"}
 _PUBLISHABLE = {Status.DRAFT, Status.READY}
 _REOPENABLE = {Status.DRAFT, Status.READY, Status.BLOCKED}
 
@@ -31,7 +34,7 @@ def _checked(entry: Any, keys: set[str], where: str) -> dict:
         raise InvalidInput(f"{where} must be an object")
     if unknown := sorted(set(entry) - keys):
         raise InvalidInput(f"{where}: unknown field {unknown[0]!r}")
-    for key in keys - {"depends_on"}:
+    for key in keys - _TEXT_SKIP:
         _text(entry, key, where)
     if entry.get("status") is not None and entry["status"] not in _PUBLISHABLE:
         raise InvalidInput(f"{where}: status must be DRAFT or READY")
@@ -64,6 +67,9 @@ def _validated(doc: Any) -> tuple[dict | None, list[dict], list[str]]:
     for i, spec in enumerate(specs):
         if "depends_on" in spec:
             _strings(spec["depends_on"], f"specs[{i}].depends_on")
+        _optional_gate(spec, f"specs[{i}]")
+    if epic is not None:
+        _optional_exits(epic, "epic")
     return epic, specs, _strings(doc.get("blocking_questions", []), "blocking_questions")
 
 
@@ -82,6 +88,39 @@ def _external_dependencies(specs: list[dict]) -> list[str]:
         if spec.get("ref") is not None:
             earlier.add(spec["ref"])
     return external
+
+
+def _optional_gate(entry: dict, where: str) -> None:
+    if "dependency_gate" not in entry:
+        return
+    if entry["dependency_gate"] not in DEPENDENCY_GATES:
+        raise InvalidInput(f"{where}: dependency_gate must be implementation, validation, or qualification")
+
+
+def _optional_exits(entry: dict, where: str) -> None:
+    if "exit_requirements" not in entry:
+        return
+    values = _strings(entry["exit_requirements"], f"{where}.exit_requirements")
+    if any(item not in EXIT_REQUIREMENTS for item in values):
+        raise InvalidInput(f"{where}: exit_requirements must be validation or qualification")
+
+
+def _evidence(entry: dict, fallback: str | None) -> tuple[str | None, dict]:
+    gate = entry.get("dependency_gate")
+    exits = entry.get("exit_requirements")
+    metadata: dict = {}
+    if gate:
+        metadata["dependency_gate"] = gate
+    if exits:
+        metadata["exit_requirements"] = list(exits)
+    source = entry.get("description")
+    if source is None:
+        source = fallback
+    if source is None and not metadata:
+        return None, metadata
+    if source is None:
+        return None, metadata
+    return embed_evidence(source, gate=gate, exits=exits), metadata
 
 
 def _is_attachment(entry: dict) -> bool:
@@ -117,17 +156,22 @@ def _report(item: WorkItem, ref: str | None = None) -> dict:
 
 def _apply(backend: WorkBackend, entry: dict, kind: str, current: WorkItem | None, has_questions: bool,
            parent_id: str | None, dependencies: list[str] | None) -> WorkItem:
+    description, metadata = _evidence(entry, None if current is None else current.description)
+    if current is not None and not metadata:
+        metadata = {key: current.metadata[key] for key in ("dependency_gate", "exit_requirements") if key in current.metadata}
     if current is None:
         status = _target_status(entry.get("status") or Status.DRAFT, None, has_questions)
-        return backend.create(WorkItem(id="", kind=kind, title=entry["title"], description=entry["description"],
-                                       status=status, parent_id=parent_id, dependencies=dependencies or []))
-    if _is_attachment(entry) and dependencies is None and parent_id in (None, current.parent_id):
+        return backend.create(WorkItem(id="", kind=kind, title=entry["title"], description=description or entry["description"],
+                                       status=status, parent_id=parent_id, dependencies=dependencies or [],
+                                       metadata=metadata))
+    if _is_attachment(entry) and dependencies is None and parent_id in (None, current.parent_id) and not metadata:
         return current
     target = _target_status(entry.get("status"), current.status, has_questions)
     merged = WorkItem(id=current.id, kind=kind, title=entry.get("title") or current.title,
-                      description=entry.get("description") or current.description, status=current.status,
+                      description=description if description is not None else current.description, status=current.status,
                       parent_id=parent_id or current.parent_id,
-                      dependencies=current.dependencies if dependencies is None else dependencies)
+                      dependencies=current.dependencies if dependencies is None else dependencies,
+                      metadata=metadata)
     updated = backend.update(merged, entry.get("expected_revision"))
     return backend.transition(current.id, target) if target and target != current.status else updated
 

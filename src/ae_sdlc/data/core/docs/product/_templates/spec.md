@@ -6,6 +6,7 @@ status: DRAFT
 epic: <EPIC-ID-OR-EMPTY>
 source_of_truth: repository
 dependencies: []
+dependency_gate: implementation
 ---
 
 # Specification: <title>
@@ -21,6 +22,24 @@ dependencies: []
 
 ## Acceptance Criteria
 - **AC-1:** <observable criterion>
+
+## Verification
+<!-- Omit a stage this spec does not need. A simple change may keep only a few Implementation Verification lines. Each AC is proved in the stage that establishes it; a criterion that spans stages gets separate evidence in each. -->
+
+### Implementation Verification
+- **AC-1:** <purpose>. <existing check, or "missing: <capability>">. Evidence: <what success looks like>.
+
+### Batch Validation
+- **AC-n:** <purpose>. <existing cross-component check, or "missing: <capability>">. Evidence: <what success looks like>.
+
+### Release Qualification
+- **AC-n:** <purpose>. <existing release check, or "missing: <capability>">. Evidence: <what success looks like>.
+
+### Risk Classification
+- Change type: <V0 | V1 | V2 | V3 | V4, or a combination such as V3+V4>
+- Impacted components: <components or none>
+- Critical invariants: <invariants or none>
+- Model-facing impact: <none, or what model-facing behavior changes>
 
 ## Assumptions
 - <default or constraint this spec relies on, or None>

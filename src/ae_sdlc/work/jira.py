@@ -14,6 +14,7 @@ from typing import Any
 
 from .backend import CapabilityMissing, InvalidTransition, RevisionConflict, WorkConfigError, WorkItemNotFound
 from .jira_status import PENDING_LABEL, StatusPolicy
+from .markers import metadata_evidence
 from .mcp.capabilities import DIRECT, invoke, operation
 from .mcp.client import McpClient, ToolResponse
 from .mcp.doctor import rows
@@ -137,7 +138,8 @@ class JiraWorkBackend:
             status=self.policy.canonical(state, labels), parent_id=_key(fields.get("parent")),
             revision=fields.get("updated"), url=row.get("url") or row.get("webUrl"),
             metadata={"state": state, "labels": labels, "op_key": op,
-                      "managed": MARKER_LABEL in labels, "content_format": row.get("appliedContentFormat")},
+                      "managed": MARKER_LABEL in labels, "content_format": row.get("appliedContentFormat"),
+                      **metadata_evidence({}, description or "")},
         )
 
     def _comment(self, row: dict, work_id: str) -> WorkComment:

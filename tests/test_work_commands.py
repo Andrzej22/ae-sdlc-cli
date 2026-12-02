@@ -184,6 +184,25 @@ def test_finish_applies_the_outcome_and_a_retry_is_harmless(project, outcome, st
     assert rc == 0 and (out["disposition"], out["repeated"]) == (disposition, True)
 
 
+def test_finish_blocks_completed_when_an_implementation_check_failed(project):
+    write_spec(project, "SPEC-001")
+    work(project, "start", "SPEC-001")
+    result = json.dumps({"status": "COMPLETED", "summary": "s", "blockers": [], "checks": [
+        {"stage": "implementation", "status": "failed", "summary": "broke", "command": None,
+         "failure_class": "UNKNOWN"}]})
+    rc, out = work(project, "finish", "SPEC-001", "--result-stdin", stdin=result)
+    assert rc == 0 and out["status"] == "BLOCKED" and "implementation check failed: broke" in out["detail"]
+
+
+def test_finish_rejects_a_preexisting_failure_without_evidence(project):
+    write_spec(project, "SPEC-001", status="IN_PROGRESS")
+    result = json.dumps({"status": "FAILED", "summary": "s", "blockers": ["baseline"], "checks": [
+        {"stage": "implementation", "status": "failed", "summary": "old", "command": None,
+         "failure_class": "PRE_EXISTING_FAILURE"}]})
+    assert work(project, "finish", "SPEC-001", "--result-stdin", stdin=result)[0] == 2
+    assert status_of(project, "SPEC-001") == "IN_PROGRESS"
+
+
 def test_finish_requires_a_started_spec(project):
     write_spec(project, "SPEC-001")
     rc, _ = work(project, "finish", "SPEC-001", "--result-stdin", stdin='{"status": "COMPLETED"}')
@@ -376,10 +395,17 @@ SKILLS = {
                      ".cursor/skills/execute-work/SKILL.md", ".opencode/command/execute-work.md"],
     "prepare-work": [".claude/skills/prepare-work/SKILL.md", ".agents/skills/prepare-work/SKILL.md",
                      ".cursor/skills/prepare-work/SKILL.md", ".opencode/command/prepare-work.md"],
+    "validate-work": [".claude/skills/validate-work/SKILL.md", ".agents/skills/validate-work/SKILL.md",
+                      ".cursor/skills/validate-work/SKILL.md", ".opencode/command/validate-work.md"],
+    "qualify-work": [".claude/skills/qualify-work/SKILL.md", ".agents/skills/qualify-work/SKILL.md",
+                     ".cursor/skills/qualify-work/SKILL.md", ".opencode/command/qualify-work.md"],
 }
 CONTRACT = {
-    "execute-work": [r"### 1\. Resolve scope once.*?(?=### 4\.)", r"### 6\. Persist minimal state.*?(?=### 7\.)"],
-    "prepare-work": [r"10\. Write the content.*?(?=## Final response)"],
+    "execute-work": [r"## Procedure.*?(?=## Final response)", r"## Final response.*?(?=\n---\n|\Z)"],
+    "prepare-work": [r"10\. Write the content.*?(?=## Final response)",
+                     r"## Verification Planning.*?(?=## Publish format)"],
+    "validate-work": [r"## Procedure.*?(?=## Rules)", r"## Rules.*?(?=\n---\n|\Z)"],
+    "qualify-work": [r"## Procedure.*?(?=## Rules)", r"## Rules.*?(?=\n---\n|\Z)"],
 }
 
 
@@ -395,6 +421,11 @@ def test_every_provider_has_the_same_work_contract(everything, skill):
         found = {re.search(pattern, (everything / rel).read_text(encoding="utf-8"), re.S).group(0)
                  for rel in SKILLS[skill]}
         assert len(found) == 1
+    if skill == "prepare-work":
+        template = (everything / "docs/product/_templates/spec.md").read_text(encoding="utf-8")
+        for heading in ("### Implementation Verification", "### Batch Validation",
+                        "### Release Qualification", "### Risk Classification"):
+            assert heading in template
 
 
 def test_skills_use_the_shared_commands_and_no_markdown_bookkeeping(everything):

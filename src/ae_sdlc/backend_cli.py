@@ -248,6 +248,9 @@ def run_status(root: Path, scope: str | None, only_status: str | None) -> int:
     try:
         with open_service(root) as service:
             lines = service.status_lines(scope, only_status=only_status)
+            extra = service.workflow_status_lines(scope)
+            if extra:
+                lines = [*lines, "", *extra]
     except WorkBackendError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return exc.exit_code

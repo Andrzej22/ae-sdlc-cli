@@ -2,16 +2,19 @@
 
 ```text
 User
- ├─ prepare-work ──> durable epic/spec artifacts
- ├─ execute-work ──> direct implementation
- └─ work-status  ──> deterministic local query
+ ├─ prepare-work   ──> durable epic/spec artifacts
+ ├─ execute-work   ──> direct implementation
+ ├─ validate-work  ──> deterministic checks for one checkpoint
+ ├─ qualify-work   ──> release evidence for that same checkpoint
+ └─ work-status    ──> deterministic local query
 
 Scheduler
  └─ run-workflow
-      └─ one fresh headless agent execution per READY spec
+      ├─ one fresh headless agent execution per READY spec
+      └─ one checkpoint per batch, then the stages the workflow file schedules
 ```
 
-The implementation path intentionally avoids orchestration layers after code generation.
+The implementation path is still one coding session per spec. Scoped implementation checks are part of that session. The session does not start batch validation, release qualification, or another agent. After each batch, the workflow writes a checkpoint. `.ae-sdlc/workflows/<name>.toml` decides whether that checkpoint is validated immediately and whether qualification runs at each batch, only at the end, or only when someone runs `qualify-work`. The commands themselves stay in `.ae-sdlc/verification.toml`. Those checks are a deterministic step, not a second agent. The workflow does not remediate them. A later run resumes a pending stage instead of repeating a finished spec. A failed checkpoint on the same tree stops the next run. `validate-work --remediate` and `qualify-work --remediate` are the explicit, bounded path. See [VERIFICATION_POLICY.md](VERIFICATION_POLICY.md).
 
 ## Why
 
@@ -35,10 +38,14 @@ Run one workflow runner per project. `ae-sdlc workflow` holds a lock under `.ae-
 | `BLOCKED`, `NEEDS_INPUT` | `BLOCKED`, reason from the agent | `blocked` |
 | `FAILED`, `PARTIAL`, agent crash, no result | `BLOCKED`, reason starts with `Execution failed:` | `failed` |
 
+A `COMPLETED` result that includes a failed or inconclusive implementation check is recorded as `FAILED` before that table applies. The report keeps the check list. `pending_stages` records batch validation or release qualification still owed. An enabled stage that does not pass makes the workflow exit 1 without changing the spec status that the implementation result earned. A disabled stage is not a pass. When a completed spec still lists it, the report includes `verification_owed`. `DONE` means the implementation is complete. It does not mean the checkpoint is release-qualified.
+
+The remediation count for a spec or a checkpoint lives under `.ae-sdlc-runtime/remediation/`. Another workflow run does not clear it, and neither does `work recover --requeue`.
+
 The runner never repeats a spec by itself. A stopped spec, including one left `IN_PROGRESS` by a crash, runs again only after `ae-sdlc work recover <ID> --requeue`.
 
 Before it updates the tracker, the runner saves the update under `.ae-sdlc-runtime/pending/`, and removes it once the provider confirms. If the update fails, the code is already written: `ae-sdlc work recover [ID]` retries only the update and starts no agent.
 
-The runner gives the agent the newest comments, limited by `[comments]` in the workflow file, as untrusted data. The agent returns findings in its result, and the runner posts them only to the spec or items linked to it, using a stable key that prevents duplicates. An epic becomes `DONE` only when it has specs and all of them are `DONE`.
+The runner gives the agent the newest comments, limited by `[comments]` in the workflow file, as untrusted data. The agent returns findings in its result, and the runner posts them only to the spec or items linked to it, using a stable key that prevents duplicates. An epic becomes `DONE` only when it has specs, all of them are `DONE`, and any `exit_requirements` it declares are met by a current checkpoint. `DONE` on a spec means the implementation is complete. It does not mean the checkpoint is release-qualified. A spec may set `dependency_gate` to `validation` or `qualification` when `DONE` or `REVIEW` on a dependency is not enough.
 
 The runner compares a spec's revision before and after its agent runs and lists a difference under `remote_edits` in the report. The outcome still applies, because the code is already written.

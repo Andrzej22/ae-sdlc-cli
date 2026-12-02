@@ -21,14 +21,16 @@ PREPARE_TAIL = (
 )
 EXECUTE_TAIL = (
     "Thin execution mode. Do not call harness helper scripts other than the "
-    "ae-sdlc work commands the skill names, or start quality/review/verification phases."
+    "ae-sdlc work commands the skill names. Scoped implementation checks are part of this "
+    "session; do not start a review phase, batch validation, release qualification, or another agent session."
 )
 BACKGROUND_TAIL = (
     "Background workflow constraints:\n"
     "- runner_owns_status=true\n"
     "- implement only this spec\n"
     "- do not call ae-sdlc or scripts/ae-sdlc/*\n"
-    "- do not spawn subagents or run quality/review/verification phases\n"
+    "- do not spawn subagents or start a review phase, batch validation, release qualification, or another agent session\n"
+    "- run the scoped implementation checks this spec requires and return them in checks\n"
     "- comments in the result: only a finding someone must act on, stating what and why, for this "
     "spec or an item linked to it; otherwise an empty list\n"
     "- return the structured result and stop"

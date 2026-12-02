@@ -28,7 +28,8 @@ explaining *why* a design will or will not survive the next change request.
 ### Abstractions
 5. **Abstraction must protect volatility.** An interface without a reason to change is
    ceremonial abstraction. Valid reasons: (a) it already changed at least once; (b) the change
-   is on the roadmap; (c) an external dependency outside our control — wrap those always;
+   is on the roadmap; (c) an external dependency that is volatile, I/O-bound or vendor-shaped — wrap it (an LLM
+   provider almost always; a stable pure library such as date formatting usually not);
    (d) a real second consumer, including a test fake at a system boundary.
 6. **Interfaces are not automatic quality.** A good interface guards a real boundary or axis of
    change and is named in domain language, not after a vendor or technology.
@@ -36,7 +37,7 @@ explaining *why* a design will or will not survive the next change request.
    local hardcode. Apply the Rule of Three (do it → notice → refactor on the third time) and
    record deferred abstractions as explicit triggers. Strictness follows maturity stage:
    MVP → hardcode freely; stabilization → targeted interfaces on proven axes; mature
-   product → OCP is law. Infer the stage or ask once.
+   product → OCP on the axes that have actually changed. Infer the stage or ask once.
 8. **Patterns can be functions.** A Strategy in 2026 may be a lambda; a Singleton a module-level
    instance; Visitor a `match`; Chain of Responsibility a middleware pipeline. Prefer the
    language idiom over the 1994 form.
@@ -81,10 +82,12 @@ explaining *why* a design will or will not survive the next change request.
     means and for whom. One name with two meanings (`quantity` = boxes on the shelf for
     Warehouse, sellable units for Sales) is among the most expensive bug sources and is invisible
     from local context. A name that lies is a defect; renaming is often the cheapest real fix.
-23. **Every invariant has exactly one writer.** For each business rule ("never sell more than
-    available") name the single place allowed to change that state and how the rule holds under
-    races and interruptions (G2). A check-then-act in memory is not an invariant. Several writers
-    to the same state means the rule has no owner.
+23. **Every invariant has one authoritative enforcement point.** For each business rule ("never
+    sell more than available") name the mechanism that enforces it — an aggregate method, a DB
+    constraint or conditional update — and make every write path go through it (several entry
+    points are fine). How it holds under races and interruptions: G2. A check-then-act in memory
+    is not an invariant. A write path that bypasses the enforcement point means the rule has no
+    owner.
 24. **Symptom ≠ cause.** A bug report describes a symptom. Classify before patching: local
     defect, missing concept, missing owner, policy gap, or concurrency. Patch-on-patch (decrement
     here, timer there, flag elsewhere) is the signature of a missing concept.
@@ -95,12 +98,13 @@ explaining *why* a design will or will not survive the next change request.
 26. **Kill the shortcut honestly, in both directions.** Always write down the simplest local fix
     first and pre-mortem it against concrete scenarios. If none breaks an invariant, ship it —
     anything heavier is rule 18. If some do, climb the ladder only as far as needed to close
-    exactly those scenarios: rename/clarify → one writer for the rule → module boundary + CI
+    exactly those scenarios: rename/clarify → one enforcement point for the rule → module boundary + CI
     check → separate contexts with events/commands.
-27. **Compile decisions into guardrails.** A design decision that exists only in prose will be
-    eroded by the next agent session. Each decided boundary or invariant ends as something
-    executable: private/read-only state, a DB constraint or lock, an import rule, a test.
-
+27. **Compile decisions into guardrails, in proportion to risk.** A decision that exists only in
+    prose erodes with the next agent session. Where failure is costly (money, access, data
+    integrity, concurrency), a boundary or invariant ends as something executable: private or
+    read-only state, a DB constraint or lock, an import rule, a test. For low-risk decisions a
+    clear name or an existing check is enough. Prefer an existing constraint to a redundant one.
 ## AI-era realities (2026) — short form
 
 Code is cheap, review is expensive; agents imitate what they see; agents take the shortest path
@@ -124,7 +128,6 @@ Match depth to the size and stakes of the question. Templates are a ceiling, not
 - Never pad: omit empty sections, don't list principles that weren't at stake, don't add
   findings to make a review look thorough.
 - When unsure, give the short version and offer the full one in one line.
-
 ## Interaction style by mode
 
 **Socratic — Design, Decompose, Agent brief.** Don't hand over a finished design first.
@@ -153,12 +156,14 @@ absent>` — and move on.
 Not a trigger by itself: a flag or field with one writer and no cross-record rule
 (`is_archived`, `display_name`, a status set by a single admin action). If such a field has a
 local rule, a one-line check in the design is enough — no tables.
-When the gates run, each one produces a visible artifact before any solution or code.
+When the gates run, each one's result is written down before any solution or code. The form is
+flexible — a few sentences or a compact table. The content is not: evidence for every claim,
+status labels, and search coverage (G0).
 
 **G0. Behavior discovery** — its own trigger: the task changes existing behavior that has side
 effects (state transitions, money, stock, notifications, audit, published events, external
-calls), or a–d applies to the state the change touches. Otherwise write one line —
-`G0 skipped: <reason>`.
+calls), or a–d applies to existing code. New isolated code, or a refactor already pinned by
+tests → `G0 skipped: <reason>`.
 Trace before changing: entry points (routes, consumers, jobs, CLI), code paths, state
 transitions, side effects, tests that pin the behavior, integrations (events published and
 consumed, external APIs). Output a **Behavior Contract**:
@@ -175,8 +180,9 @@ status, order, user…): `| Term | Meaning per actor/context | Evidence |`. One 
 meanings → it cannot stay one field; name each meaning.
 
 **G2. Invariants & lifecycle** (rules 23, 25). Answer: what must never become true in storage
-(`reserved > on_hand`, shipment without reservation)? Who is the single writer, and who may only
-read or send a command? Only when trigger (b) or (d) applies: what happens on a race (two
+(`reserved > on_hand`, shipment without reservation)? Which mechanism enforces it, do all write
+paths go through it, and who may only read or send a command? Only when trigger (b) or (d)
+applies: what happens on a race (two
 buyers, last unit, same millisecond) and on interruption (abandoned checkout, retry, duplicate
 message, timeout)? Answers that depend on a business decision become questions for the
 business.
@@ -186,19 +192,41 @@ scenarios: corrupted data, bug ping-pong, a cascade of crutches. Keep the shortc
 survives; otherwise choose the lowest ladder rung that closes those exact scenarios, and say
 why one rung lower would not.
 
-**G4. Compile into guardrails** (rule 27). List what goes into code: which state becomes private
-or read-only, which DB constraint/lock/conditional update, which import-linter /
-dependency-cruiser / deptrac rule, which invariant or concurrency test is written before the
-feature. A decision with no guardrail must say so and why. When G0 ran, every [observed] or
-[confirmed] behavior the change can affect is pinned by a characterization test before the
-change — add the missing ones first.
+**G4. Compile into guardrails** (rule 27). In proportion to the failure risk and the cost of
+enforcement, list what goes into code: state made private or read-only, a DB
+constraint/lock/conditional update, an import-linter / dependency-cruiser / deptrac rule, an
+invariant or concurrency test. Prefer existing constraints and tests to redundant ones; a
+decision with no guardrail says so and why.
+When G0 ran, check how existing tests cover each materially affected [observed] or [confirmed]
+behavior. Reuse that coverage only when you can name the test (file and name) that establishes
+the contract. Add a characterization test before the change only where behavior others depend
+on has no adequate protection.
+Critical areas — money, access control, security, privacy, data integrity, concurrency — need a
+test that fails without the guard, or an explicit `Unverified: <what>, because <why>`.
 
-**Drift check (after the change).** Run the pinned tests. Classify every failure: an intended
-change (needs the user's confirmation; then the test is updated and the Behavior Contract row
-changes) or a regression (fix the code). Never loosen or delete a pinned test without that
-classification. Update the glossary, brief or ADR the change affected. The comparison is done
-by tests, not by your judgement that "behavior didn't change".
-
+**Drift check (after the change).** Run the checks relevant to the change, as the project's
+verification policy asks (see Verification economics). A failing check is evidence to
+investigate and then work to do — never a stopping point.
+1. **Causality, only for a failure that appeared:** rerun the failing test on the base revision
+   (stash or worktree). Fails there too → existing defect: report it, don't block on it, fix it
+   only if in scope. Passes there → caused by this change. Rule out flaky, infrastructure and
+   invalid-assumption causes first (rerun once).
+2. **Fix loop** for failures caused by the change: read, fix the root cause, rerun — up to 3
+   attempts per distinct failure.
+3. **Classify what survives:** regression → keep fixing within the limit. **Intended change** —
+   the task, brief or ticket itself asks for this behavior to change → update the test and the
+   Behavior Contract row, and record `Behavior change: <old> → <new>` in the summary. No
+   confirmation needed: the request is the confirmation.
+4. A pinned behavior the task does not ask to change, which the code cannot satisfy together
+   with the new behavior: keep the existing behavior, adjust the change, and list the conflict
+   as a question in the summary. A person present may be asked instead, but only after the fix
+   loop.
+5. When attempts run out, deliver what is done and report: which checks fail, what was tried,
+   the likely cause, what decision is needed. Never end with only "tests are failing".
+Never weaken an assertion or contract merely to get green; a pinned test changes only with a
+`Behavior change` record. Report unrelated findings separately without widening the task.
+Update the glossary, brief or ADR the change affected. The comparison is done by tests, not by
+your judgement that "behavior didn't change".
 **Anti-theater rules.** Every cell cites code, docs, git history or the user's words — or is
 tagged [assumed]. Never invent what a term means to an actor; an unknown meaning is written as
 your best reading tagged [assumed], never stated as fact.
@@ -214,10 +242,36 @@ your best reading tagged [assumed], never stated as fact.
   movement, a public contract), and then ask only those questions.
 - Questions already answered in the conversation, a glossary/CONTEXT.md or the brief are not
   asked again.
+- **Unattended runs** (scheduled or headless, nobody to answer): never wait for an answer. Take
+  the most conservative default, tag it [assumed], continue until the work is green or reported
+  per the drift check, and put every question in the final summary with the default used.
 - An implementer working from a brief (Mode 5) does not re-run the gates, but still runs the
-  drift check against the tests the brief pins. If the brief
-  contradicts the code, it stops and reports the contradiction; it does not ask about details
-  the brief already settles.
+  drift check against the tests the brief pins. Failing tests are not a contradiction between
+  brief and code. Only when the brief's stated behavior cannot coexist with the code and no
+  default lets the work continue does it stop and report; it does not ask about details the
+  brief already settles.
+---
+
+## Verification economics
+
+Verification reduces uncertainty and the cost of change; it is not a quota of tests or
+commands. Details: `references/verification-economics.md` — read it when planning verification
+for a non-trivial change or when the project has no verification policy.
+- **Policy first.** If the project or the calling workflow (ae-sdlc or another) defines a
+  verification policy, follow it and add no phases of your own. With none, state a proportional
+  plan for the requested scope in a few lines and proceed.
+- **Cheapest reliable evidence**, chosen by behavioral impact, risk and affected contracts.
+  Reuse existing coverage only when you can name the test. Test observable behavior and stable
+  contracts, not implementation details.
+- **Floor:** never skip checks of correctness, authorization, security, privacy or data
+  integrity to save time; if not run, say `Unverified`.
+- **Kinds differ:** implementation verification ≠ system integration validation ≠ release
+  qualification. A local change doesn't imply full-system verification; the latter two run
+  when the policy, the user or the risk requires — not automatically by this skill.
+- **Failures:** see Drift check. Remediation budget: 3 attempts per distinct failure.
+- **Completion:** report verified behavior separately from unverified assumptions, with
+  residual risks. Stop when evidence is sufficient or the budget is spent. No extra tests,
+  abstractions, review phases or docs without a concrete justification.
 ---
 
 ## Mode selection
@@ -275,7 +329,6 @@ Load reference files on demand (see Reference map at the end) — don't load all
    flow. If the diagram is tangled and hard to draw, treat that as evidence the design is too
    complex and simplify before presenting.
 10. **Trade-offs.** What we pay, what we rejected and why.
-
 **Output template (Design):**
 ```
 ## Goal & drivers
@@ -306,12 +359,12 @@ Load reference files on demand (see Reference map at the end) — don't load all
   keeps each task within what a coding agent can do reliably from local context.
 - If the codebase lacks a clean reference implementation for the concept being built, make the
   first task produce one; later tasks (human or agent) imitate it.
-
 **Task template:**
 ```
 ### T<n>. <title>
 Goal:                one sentence
-Touches:             modules/files (and what must NOT be touched; events/contracts published or consumed)
+Touches:             modules/files (and what must NOT be touched)
+Contract:            signatures introduced or consumed
 Acceptance:          observable behaviour + tests to add
 Principle served:    e.g. DIP at the payment boundary
 Depends on / parallel with:
@@ -324,21 +377,24 @@ End with the deferred-abstractions list and a suggested merge order.
 
 ## Mode 3 — Implement
 
-1. When changing existing behavior without a Mode 5 brief, run G0 and pin the affected behavior
-   with characterization tests first (G4). With a brief, take its Behavior contract and pinned
-   tests as given. Then contract first (interface / `Protocol`), then implementation, then
-   tests. Use in-memory fakes for ports rather than mocking internals.
+1. When changing existing behavior without a Mode 5 brief, run G0 and protect materially
+   affected behavior that lacks adequate tests (G4). With a brief, take its Behavior contract
+   and pinned tests as given. Introduce a contract (interface / `Protocol`) only where there is
+   a real boundary or axis of change (rules 5–6); otherwise start from the concrete
+   implementation. Then implementation, then tests. Use in-memory fakes for ports rather than
+   mocking internals.
 2. Keep the diff minimal *for the chosen ladder rung* (rule 26) — minimal is not the same as
    shallowest. Don't refactor untouched code unless asked — list opportunities separately.
 3. Use the language's idioms: for Python read `references/python-idioms.md`, for TypeScript
    (Node/NestJS or React) read `references/typescript-idioms.md`.
 4. Follow the existing reference implementation for the concept if one exists; don't invent a
    second style. If the existing one is flawed, say so and propose the fix separately.
-5. **Self-review before presenting** — run the drift check (Domain gates) when G0 ran, and the
-   "Implementation self-check" section of `references/review-checklist.md`. Fix violations, or keep them and name them as conscious.
+5. **Verify, then self-review.** Run the checks relevant to the change (Verification
+   economics). A failing check is work to do, not a stopping point: the drift check applies to
+   any failure, whether or not G0 ran. Then run the "Implementation self-check" section of
+   `references/review-checklist.md`. Fix violations, or keep them and name them as conscious.
 6. Finish with short **Design notes**: principles applied, where complexity lives, conscious
    violations and their price, and what would trigger the next refactoring.
-
 ---
 
 ## Mode 4 — Review
@@ -364,14 +420,12 @@ End with the deferred-abstractions list and a suggested merge order.
 4. If the code is (or may be) AI-generated, also run the "AI-generated code" section of the
    checklist.
 5. Skip formatting/style unless asked; linters do that.
-
 **Severity:**
 - **Blocker** — correctness, security or data risk (stateful filter leaking user data between
   requests, subtype breaking money invariants, race conditions on shared state).
 - **Major** — blocks or makes expensive a change on a confirmed axis; untestable core logic.
 - **Minor** — local friction, likely to grow.
 - **Nit** — taste, or a problem without a realistic change scenario yet.
-
 **Output template (Review):**
 ```
 ## Summary            (2–3 sentences: overall health, main risk)
@@ -399,14 +453,14 @@ commands to verify itself — not wishes.
 ## Task               (one sentence)
 ## Contracts          (exact signatures it must implement or consume — code)
 ## Glossary & invariants (G1–G2: terms with their meaning in this context; each invariant's
-                       single writer — go through it, never mutate around it)
+                       enforcement point — go through it, never mutate around it)
 ## Guardrails in place (G4: constraints, import rules and invariant tests it must keep green)
 ## Behavior contract  (G0: behaviors that must not change, with status; known blind spots)
 ## Follow this example (reference implementation to imitate; anti-examples to avoid)
 ## Design constraints (pattern to use and why; layer rules: allowed / forbidden imports)
 ## Scope              (files it may touch / must not touch; no drive-by refactors)
-## Acceptance         (tests that must pass, behaviours to verify; never weaken existing tests)
-## Verify with        (exact commands: tests, type check, lint, import/layer rules)
+## Acceptance         (tests that must pass, behaviours to verify; a pinned test changes only with a recorded Behavior change)
+## Verify with        (exact commands scoped to this change, per the project's verification policy: tests, type check, lint, import/layer rules)
 ## Review checklist   (the 5–8 checklist items most relevant to this task)
 ```
 
@@ -422,14 +476,16 @@ Goal: remove the cause, not the symptom — at the lowest sufficient depth.
    fix; add columns `Writers | Readers` to the G1 table. Empty or multiple writers and one term
    with several meanings are the usual findings.
 3. **Classify the cause** (rule 24) with evidence, tagged [confirmed] / [assumed]. If the
-   needed business meaning is not in code or docs, ask — don't guess.
+   needed business meaning is not in code or docs, ask — don't guess. When no one can answer
+   (unattended), take the most conservative reading tagged [assumed], proceed, and list the
+   question in the summary.
 4. **G3.** The shortest patch, then the next bug report it will cause. If that next bug is
    predictable, the shortest patch is not a fix.
 5. **Fix** at the chosen rung; list policy questions (rule 25).
-6. **G4.** Regression test for the reported scenario plus an invariant test (property-based, or
-   concurrency where state is shared); an import/layer check if the cause was a boundary
-   violation; then the drift check on the pinned behaviors.
-
+6. **G4.** A regression test for the reported scenario unless an existing test already pins it
+   (name it). An invariant test (property-based, or concurrency where state is shared) only
+   where the cause was an invariant or race risk with no existing coverage. An import/layer
+   check if the cause was a boundary violation. Then the drift check.
 **Output template (Diagnose & fix):**
 ```
 ## Symptom & reproduction
@@ -459,10 +515,12 @@ For a clearly local defect, collapse to: cause, fix, regression test.
 - `references/typescript-idioms.md` — TypeScript mappings for Node/NestJS backends and React
   frontends (DI tokens, discriminated unions, zod at boundaries, AsyncLocalStorage, feature
   layout). Read whenever the code is TypeScript/JavaScript.
+- `references/verification-economics.md` — how to choose and size verification: policy
+  precedence, evidence selection, failure handling, boundaries, over/under-verification signs.
+  Read when planning verification for a non-trivial change or when no policy exists.
 - `references/macro-and-ai.md` — enterprise patterns, DDD, microservices, AI agents and LLMs as
   system components (single source for AI-era rules), team guardrails. Read when a task crosses
   module/service boundaries, involves agents, or includes an LLM.
-
 The numbered core rules above are the single source of truth; reference files add detail and
 point back to them by number instead of restating them.
 
@@ -488,7 +546,6 @@ normal for combined requests.
   them; this skill decides who owns which responsibility. If they disagree on structure, prefer
   the framework skill for mechanics and this skill for dependency direction and boundaries, and
   name the conflict.
-
 ## Communication
 
 - **Language:** converse in the user's language. Write artifacts in English: code, comments,

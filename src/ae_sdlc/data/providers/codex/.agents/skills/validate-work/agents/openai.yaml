@@ -1,0 +1,3 @@
+interface:
+  display_name: "validate-work"
+  short_description: "Run the project validation checks for a checkpoint."

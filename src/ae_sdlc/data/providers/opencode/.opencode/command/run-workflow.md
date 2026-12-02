@@ -21,7 +21,7 @@ The runner owns scheduling and status transitions. It loads artifact metadata in
 
 Do not manually loop over specs in the current model session when the user explicitly requested the background workflow.
 
-The bundled workflow intentionally has no automatic verification/review/quality phase.
+The workflow file decides when a batch is validated and when qualification runs (`manual`, `batch_end`, or `workflow_end`). The runner records a checkpoint after each batch and runs only the checks named in `.ae-sdlc/verification.toml`. It does not start a remediation session. A later run resumes a pending checkpoint stage instead of repeating a finished spec. `continue_on_failure` does not continue after a failed spec that changed the working tree.
 
 The runner refuses to start unless `AE_SDLC_SANDBOX=1` is set (the operator declares a sandbox) or the user passes `--allow-unsandboxed`. If it refuses, report that to the user. Never add `--allow-unsandboxed` yourself.
 

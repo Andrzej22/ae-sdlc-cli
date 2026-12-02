@@ -8,8 +8,10 @@ The explicit user-facing skills are:
 
 - `prepare-work` — turn a prompt or existing item into durable implementation-ready epic/spec artifacts.
 - `execute-work` — implement a spec, multiple specs, or an epic with a minimal runtime path.
-- `run-workflow` — run a named unattended workflow over ready specs.
-- `work-status` — inspect durable work state without changing implementation.
+- `validate-work` — run the project validation checks for one checkpoint.
+- `qualify-work` — run the project qualification checks for one validated checkpoint.
+- `run-workflow` — run a named unattended workflow over ready specs, then the verification stages its workflow file schedules.
+- `work-status` — inspect durable work state and checkpoint evidence without changing implementation.
 
 {{INVOCATIONS}}
 
@@ -19,14 +21,15 @@ Do not automatically run the SDLC for ordinary prompts. Use these workflows when
 
 Keep the implementation hot path close to a bare agent session.
 
-Apart from the `ae-sdlc work` commands, `execute-work` must not automatically invoke helper scripts, subagents, quality gates, independent verification, review, security review, or durable planning artifacts.
+Apart from the `ae-sdlc work` commands, `execute-work` must not automatically invoke helper scripts, subagents, separate quality-gate or review phases, batch validation, release qualification, or durable planning artifacts. Scoped implementation checks required by the spec are part of the same session. `validate-work` and `qualify-work` are separate explicit commands. They run the checks in `.ae-sdlc/verification.toml` and do not implement the product. A workflow may run those commands after its specs. It does not run them inside an implementation session.
 
 The harness exists primarily to:
 
 1. turn ambiguous intent into durable specs;
 2. persist work state across sessions;
 3. implement ready specs with minimal orchestration;
-4. schedule multiple ready specs unattended.
+4. schedule multiple ready specs unattended;
+5. record a checkpoint and run the verification stages the workflow file schedules. The project policy names the commands.
 
 ## Durable Memory
 
@@ -63,9 +66,9 @@ A spec is the default executable unit. Do not create stories/tasks merely to mak
 - Prefer existing repository patterns over new abstractions.
 - Keep unrelated refactors out.
 - Do not silently weaken requirements or tests.
-- Write tests when the spec explicitly requires them or they are naturally part of the requested implementation.
-- Do not enter a separate post-implementation verification/review phase unless the user explicitly requests one outside the default harness.
-- Do not run full test/lint/build suites unless the user explicitly requests them or the spec explicitly requires them.
+- Write tests when the new behavior needs evidence that existing checks do not provide.
+- Run the scoped implementation checks the spec and project verification policy require. Do not start a separate review phase, batch validation, or release qualification.
+- Do not run a full test, lint, or build suite merely because it exists.
 - Stop at unresolved material product or destructive/production decisions.
 
 ## Client API Design Rule
@@ -88,4 +91,4 @@ Get the spec from `work start`, edit the implementation with direct repository o
 
 ## Completion
 
-For normal interactive execution, a spec may be marked `DONE` after the requested implementation is complete. If one targeted command was explicitly required by the spec and it failed, do not mark `DONE`.
+For normal interactive execution, a spec may be marked `DONE` when its required implementation checks have passed, or when the spec requires none. A failed or inconclusive implementation check must not be marked `DONE`. Pending batch validation or release qualification is reported separately and does not by itself withhold `DONE`. `DONE` is not release qualification. That is a property of a checkpoint, and a failed validation checkpoint is not qualified.

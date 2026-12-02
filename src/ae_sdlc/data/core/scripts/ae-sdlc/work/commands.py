@@ -21,7 +21,9 @@ from .backend import InvalidInput, WorkBackendError
 from .models import WorkItem
 from .pending import runner_lock
 from .publish import publish
+from .remediation import implementation_budget
 from .service import WorkService
+from .verification_policy import DEFAULT_IMPLEMENTATION_ROUNDS, DEFAULT_LIVE_ROUNDS
 
 DEFAULT_COMMENT_LIMIT = 20
 _SUMMARY_FIELDS = ("id", "kind", "title", "status", "parent_id", "dependencies", "blocker", "revision", "url")
@@ -123,7 +125,12 @@ def _show_context(service: WorkService, args: argparse.Namespace, _: Any) -> dic
 
 def _start(service: WorkService, args: argparse.Namespace, _: Any) -> dict:
     context, resumed = service.begin_execution(args.id, args.comments)
-    return {**_context(context), "resumed": resumed}
+    budget = implementation_budget(service.pending.root, args.id) if service.pending else {
+        "implementation_remaining": DEFAULT_IMPLEMENTATION_ROUNDS, "implementation_used": 0,
+        "max_remediation_rounds": DEFAULT_IMPLEMENTATION_ROUNDS,
+        "max_live_remediation_rounds": DEFAULT_LIVE_ROUNDS,
+    }
+    return {**_context(context), "resumed": resumed, "remediation": budget}
 
 
 def _finish(service: WorkService, args: argparse.Namespace, data: Any) -> dict:

@@ -18,7 +18,7 @@ from . import __version__
 DATA = Path(__file__).resolve().parent / "data"
 SIDECAR = ".ae_sdlc"
 
-SKILLS = ["prepare-work", "execute-work", "run-workflow", "work-status"]
+SKILLS = ["prepare-work", "execute-work", "validate-work", "qualify-work", "run-workflow", "work-status"]
 
 # provider -> (overlay directories under data/providers, invocation syntax, human label)
 PROVIDERS: dict[str, tuple[list[str], str, str]] = {

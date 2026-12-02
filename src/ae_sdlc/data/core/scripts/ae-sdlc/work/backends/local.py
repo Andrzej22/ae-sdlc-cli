@@ -7,6 +7,7 @@ from pathlib import Path
 from work_store import Record, WorkStore, render_frontmatter
 
 from ..backend import CapabilityMissing, InvalidTransition, RevisionConflict, WorkItemExists, WorkItemNotFound
+from ..markers import embed_evidence, metadata_evidence
 from ..models import Status, WorkComment, WorkItem
 
 
@@ -14,8 +15,16 @@ def _revision(path: Path) -> str:
     return str(path.stat().st_mtime_ns)
 
 
+def _stored_evidence(item: WorkItem) -> tuple[str, dict]:
+    """Keep the gate in frontmatter and out of the Markdown body."""
+    evidence = metadata_evidence(item.metadata, item.description)
+    return embed_evidence(item.description), evidence
+    return str(path.stat().st_mtime_ns)
+
+
 def _to_item(rec: Record) -> WorkItem:
     deps = rec.meta.get("dependencies") or []
+    metadata = {"path": str(rec.path), **metadata_evidence(rec.meta, rec.body)}
     return WorkItem(
         id=rec.id,
         kind=rec.type,
@@ -26,7 +35,7 @@ def _to_item(rec: Record) -> WorkItem:
         dependencies=[str(d) for d in deps] if isinstance(deps, list) else [],
         blocker=rec.meta.get("blocker") or None,
         revision=_revision(rec.path),
-        metadata={"path": str(rec.path)},
+        metadata=metadata,
     )
 
 
@@ -105,17 +114,19 @@ class LocalWorkBackend:
                 return existing
             item.id = self._next_id(item.kind)
         path = self._new_path(item)
+        description, evidence = _stored_evidence(item)
         meta = {
             "artifact_type": item.kind,
             "work_item_id": item.id,
             "title": item.title,
             "status": item.status,
             "source_of_truth": "repository",
+            **evidence,
         }
         if item.kind == "spec":
             meta |= {"epic": item.parent_id, "dependencies": item.dependencies}
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(render_frontmatter(meta, item.description), encoding="utf-8")
+        path.write_text(render_frontmatter(meta, description), encoding="utf-8")
         self.store.scan_once()
         return self.get(item.id)
 
@@ -124,10 +135,16 @@ class LocalWorkBackend:
         if expected_revision is not None and _revision(rec.path) != expected_revision:
             raise RevisionConflict(f"{item.id} changed since revision {expected_revision}")
         rec.meta["title"] = item.title
+        description, evidence = _stored_evidence(item)
         if rec.type == "spec":
             rec.meta["epic"] = item.parent_id
             rec.meta["dependencies"] = item.dependencies
-        rec.body = item.description
+        for key in ("dependency_gate", "exit_requirements"):
+            if key in evidence:
+                rec.meta[key] = evidence[key]
+            else:
+                rec.meta.pop(key, None)
+        rec.body = description
         rec.path.write_text(render_frontmatter(rec.meta, rec.body), encoding="utf-8")
         return _to_item(rec)
 

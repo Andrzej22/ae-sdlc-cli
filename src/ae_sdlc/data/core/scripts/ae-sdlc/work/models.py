@@ -28,6 +28,32 @@ class RunOutcome(StrEnum):
     NEEDS_INPUT = "NEEDS_INPUT"
 
 
+class VerificationStatus(StrEnum):
+    """Agent-reported or derived evidence. A runner observation is a separate record with an exit code."""
+
+    NOT_REQUIRED = "NOT_REQUIRED"
+    PENDING = "PENDING"
+    PASSED = "PASSED"
+    FAILED = "FAILED"
+    INCONCLUSIVE = "INCONCLUSIVE"
+    STALE = "STALE"
+
+
+class CheckpointState(StrEnum):
+    """Checkpoint lifecycle. These are not tracker statuses."""
+
+    VALIDATION_PENDING = "VALIDATION_PENDING"
+    VALIDATION_FAILED = "VALIDATION_FAILED"
+    QUALIFICATION_PENDING = "QUALIFICATION_PENDING"
+    QUALIFICATION_FAILED = "QUALIFICATION_FAILED"
+    QUALIFIED = "QUALIFIED"
+    STALE = "STALE"
+
+
+DEPENDENCY_GATES = frozenset({"implementation", "validation", "qualification"})
+EXIT_REQUIREMENTS = frozenset({"validation", "qualification"})
+
+
 @dataclass
 class WorkItem:
     id: str
