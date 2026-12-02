@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ae-sdlc"
-version = "0.1.0"
+version = "0.2.0"
 description = "Install the thin command-driven AE-SDLC harness into a project for one or more coding-agent CLIs."
 readme = "README.md"
 requires-python = ">=3.11"
