@@ -109,7 +109,7 @@ Use the spec's Implementation Verification section and the project verification 
 
 Do not start batch validation, release qualification, or another agent session. Do not run commands from `[validation]` or `[qualification]` in `.ae-sdlc/verification.toml`.
 
-Record every check you run. `command` is the project command, or null when the check is not a command.
+Record every check you run. `command` is the project command, or null when the check is not a command. `id` is the id from the spec's `required_checks`. Report one result for every such id. `require_scoped_verification` and `require_diff_review` only tell you to stay in scope and review the diff.
 
 ### 8. Classify failures and remediate within budget
 
@@ -154,16 +154,20 @@ Never edit workflow status yourself. After the checks and the diff review, write
   "summary": "what was done",
   "blockers": [],
   "checks": [
-    {"stage": "implementation", "status": "passed", "summary": "what the check established", "command": "the project command"}
+    {"id": "authorization-invariant", "stage": "implementation", "status": "passed", "summary": "what the check established", "command": "the project command"}
   ],
   "pending_stages": ["batch_validation"],
   "remediation_rounds_used": 0
 }
 ```
 
-Include `pending_stages` only for batch validation or release qualification that this spec still requires. Omit `checks` when the spec explicitly requires no implementation check. When this session used fix cycles, set `remediation_rounds_used` to how many. Omit the field when none ran.
+Include `pending_stages` only for batch validation or release qualification that this spec still requires. When this session used fix cycles, set `remediation_rounds_used` to how many. Omit the field when none ran.
 
-`status` is `COMPLETED`, `PARTIAL`, `BLOCKED`, `FAILED`, or `NEEDS_INPUT`. Use `COMPLETED` only when every required implementation check passed, or the spec explicitly requires none. A missing, failed, or inconclusive required check is not `COMPLETED`: put the reason in `blockers`, and on each such check set `failure_class`. `PRE_EXISTING_FAILURE` and `MODEL_VARIANCE` also require a non-empty `evidence` string. Pending stages do not by themselves withhold `COMPLETED`.
+The spec names the evidence. `required_checks` in its frontmatter, or an `ae-sdlc-required-checks:` line, lists the check ids this result must include. `implementation_verification: not_required`, or an `ae-sdlc-implementation-verification: not_required` line, is the only permission to finish with no implementation check. A missing declaration is not permission. Omit `checks` only in that case.
+
+`status` is `COMPLETED`, `PARTIAL`, `BLOCKED`, `FAILED`, or `NEEDS_INPUT`. Use `COMPLETED` only when every required id is `passed`, or the spec says not required and you ran no implementation check. `PENDING`, `STALE`, and `INCONCLUSIVE` are not `COMPLETED`. A missing, failed, or inconclusive required check is not `COMPLETED`: put the reason in `blockers`, and on each such check set `failure_class`. `PRE_EXISTING_FAILURE` and `MODEL_VARIANCE` also require a non-empty `evidence` string. Pending stages do not by themselves withhold `COMPLETED`.
+
+These checks are agent-reported. The runner does not watch your shell. It compares the result with the spec's required ids and refuses `COMPLETED` when the evidence is pending, stale, inconclusive, failed, or missing. When the output schema asks for `verification.implementation`, set it to `PASSED` only together with those passed checks, or to `NOT_REQUIRED` only when the spec says so.
 
 Then run once per spec:
 

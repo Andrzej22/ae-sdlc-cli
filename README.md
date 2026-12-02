@@ -52,8 +52,10 @@ work-status  = deterministic query, no model
 `execute-work` implements the selected spec and runs the scoped implementation checks that spec requires.
 The check set is bounded by behavior, risk, time, and the remediation budget. A full suite runs only when
 the spec or the project verification policy requires it. Each spec gets its own result and evidence, even
-when related specs share an interactive session. `COMPLETED` means the implementation evidence passed, or
-the spec required none. Batch validation and release qualification stay pending and are not started here.
+when related specs share an interactive session. `COMPLETED` means every check id the spec lists in
+`required_checks` was reported passed, or the spec says `implementation_verification: not_required`.
+A pending, stale, inconclusive, or missing required check is not complete. Batch validation and
+release qualification stay pending and are not started here.
 For many independent specs, use `run-workflow`, so that each gets a fresh, bounded context.
 
 ## Install
@@ -211,8 +213,10 @@ thrown away.
 - The runner does not trust the agent's report. It validates every result against the schema itself,
   for every provider (`work/result.py`, standard library only). It also compares `changed_files` with
   what really changed in the git working tree during the run (`work/worktree.py`). A spec becomes
-  `DONE` (or `REVIEW`) only on exit code 0, a valid `COMPLETED` result, a working tree that changed, and no claimed
-  file left unchanged. Anything else ends `BLOCKED`. Changes the agent did not list are recorded in the
+  `DONE` (or `REVIEW`) only on exit code 0, a valid `COMPLETED` result, the spec's required implementation
+  checks reported passed (or an explicit not-required), a working tree that changed, and no claimed
+  file left unchanged. Anything else ends `BLOCKED`. The runner compares those check ids with the
+  agent's report; it does not re-run the commands. Changes the agent did not list are recorded in the
   run report under `verification`, but do not fail the run
 - `pytest`, with a fake MCP server for backend tests; `uv` / `pipx` for install
 

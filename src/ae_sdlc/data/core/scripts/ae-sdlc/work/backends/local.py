@@ -19,7 +19,6 @@ def _stored_evidence(item: WorkItem) -> tuple[str, dict]:
     """Keep the gate in frontmatter and out of the Markdown body."""
     evidence = metadata_evidence(item.metadata, item.description)
     return embed_evidence(item.description), evidence
-    return str(path.stat().st_mtime_ns)
 
 
 def _to_item(rec: Record) -> WorkItem:
@@ -139,7 +138,7 @@ class LocalWorkBackend:
         if rec.type == "spec":
             rec.meta["epic"] = item.parent_id
             rec.meta["dependencies"] = item.dependencies
-        for key in ("dependency_gate", "exit_requirements"):
+        for key in ("dependency_gate", "exit_requirements", "required_checks", "implementation_verification"):
             if key in evidence:
                 rec.meta[key] = evidence[key]
             else:

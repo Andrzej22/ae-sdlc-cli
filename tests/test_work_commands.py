@@ -94,6 +94,11 @@ def test_publish_cannot_reopen_finished_work(project):
     ({"specs": [{"title": "x"}]}, "title and a description"),
     ({"specs": [{"title": "x", "description": "y", "status": "DONE"}]}, "DRAFT or READY"),
     ({"specs": [{"title": "x", "description": "y", "dependencies": []}]}, "unknown field"),
+    ({"specs": [{"title": "x", "description": "y", "required_checks": []}]}, "at least one check id"),
+    ({"specs": [{"title": "x", "description": "y", "required_checks": ["bad id"]}]}, "tokens of letters"),
+    ({"specs": [{"title": "x", "description": "y", "required_checks": ["a"],
+                 "implementation_verification": "not_required"}]}, "not both"),
+    ({"specs": [{"title": "x", "description": "y", "implementation_verification": "passed"}]}, "must be not_required"),
     ({"specs": [{"ref": "a", "title": "x", "description": "y", "depends_on": ["b"]},
                 {"ref": "b", "title": "z", "description": "y"}]}, "listed before"),
 ])
@@ -182,6 +187,29 @@ def test_finish_applies_the_outcome_and_a_retry_is_harmless(project, outcome, st
     assert rc == 0 and (out["status"], out["disposition"], out["repeated"]) == (status, disposition, False)
     rc, out = work(project, "finish", "SPEC-001", "--result-stdin", stdin=result)
     assert rc == 0 and (out["disposition"], out["repeated"]) == (disposition, True)
+
+
+def test_publish_stores_required_checks_and_keeps_them_on_a_later_edit(project):
+    doc = {"specs": [{"title": "API", "description": BODY, "status": "READY",
+                      "required_checks": ["authorization-invariant", "repository-contract"]}]}
+    out = work(project, "publish", "--json-stdin", stdin=json.dumps(doc))[1]
+    spec_id = out["specs"][0]["id"]
+    text = Path(out["specs"][0]["path"]).read_text(encoding="utf-8")
+    assert 'required_checks: ["authorization-invariant", "repository-contract"]' in text
+    assert "ae-sdlc-required-checks" not in text.split("---", 2)[-1]
+    edited = {"specs": [{"id": spec_id, "description": "## Goal\n\nRevised.\n"}]}
+    assert work(project, "publish", "--json-stdin", stdin=json.dumps(edited))[0] == 0
+    item = work(project, "get", spec_id)[1]["item"]
+    assert item["metadata"]["required_checks"] == ["authorization-invariant", "repository-contract"]
+    assert "Revised." in item["description"]
+
+
+def test_finish_blocks_completed_when_a_required_check_is_missing(project):
+    write_spec(project, "SPEC-001", extra='required_checks: ["authorization-invariant"]')
+    work(project, "start", "SPEC-001")
+    result = json.dumps({"status": "COMPLETED", "summary": "s", "blockers": []})
+    rc, out = work(project, "finish", "SPEC-001", "--result-stdin", stdin=result)
+    assert rc == 0 and out["status"] == "BLOCKED" and "required check missing: authorization-invariant" in out["detail"]
 
 
 def test_finish_blocks_completed_when_an_implementation_check_failed(project):
@@ -316,8 +344,10 @@ def test_remote_lifecycle_never_touches_docs_product(linear, capsys, monkeypatch
     project, fake = linear
     before = sorted(p for p in (project / "docs" / "product").rglob("*"))
     doc = {"epic": {"title": "Billing", "description": BODY, "status": "READY"},
-           "specs": [{"ref": "a", "title": "API", "description": BODY, "status": "READY"},
-                     {"ref": "b", "title": "UI", "description": BODY, "status": "READY", "depends_on": ["a"]}]}
+           "specs": [{"ref": "a", "title": "API", "description": BODY, "status": "READY",
+                      "implementation_verification": "not_required"},
+                     {"ref": "b", "title": "UI", "description": BODY, "status": "READY", "depends_on": ["a"],
+                      "implementation_verification": "not_required"}]}
     rc, out = remote(project, capsys, monkeypatch, "publish", "--json-stdin", stdin=json.dumps(doc))
     assert rc == 0 and out["epic"]["url"]
     first, second = (s["id"] for s in out["specs"])
@@ -484,7 +514,8 @@ def test_workflow_delegates_before_credentials_are_removed(project, tmp_path):
 def test_remote_workflow_runs_agents_without_tracker_credentials(linear, capsys, monkeypatch):
     project, fake = linear
     doc = {"epic": {"title": "Billing", "description": BODY, "status": "READY"},
-           "specs": [{"ref": "a", "title": "API", "description": BODY, "status": "READY"}]}
+           "specs": [{"ref": "a", "title": "API", "description": BODY, "status": "READY",
+                      "implementation_verification": "not_required"}]}
     rc, out = remote(project, capsys, monkeypatch, "publish", "--json-stdin", stdin=json.dumps(doc))
     assert rc == 0
     epic_id = out["epic"]["id"]

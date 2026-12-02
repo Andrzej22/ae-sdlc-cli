@@ -10,7 +10,7 @@ from .checkpoints import requirements_met, spec_gate_met, status_summary_lines
 from .models import SATISFIES_DEPENDENCY, RunOutcome, Status, WorkComment, WorkItem
 from .pending import PendingUpdates
 from .remediation import record_implementation_rounds
-from .result import InvalidResult, apply_implementation_checks, coerce_execute_result
+from .result import InvalidResult, apply_implementation_checks, coerce_execute_result, expected_evidence
 
 _STATUS_ORDER = [Status.DRAFT, Status.READY, Status.IN_PROGRESS, Status.REVIEW, Status.BLOCKED, Status.DONE]
 EXECUTION_FAILED_PREFIX = "Execution failed: "
@@ -236,11 +236,12 @@ class WorkService:
         if not isinstance(result, dict):
             raise InvalidInput("the result must be a JSON object")
         try:
-            result = apply_implementation_checks(coerce_execute_result(result))
+            parsed = coerce_execute_result(result)
         except InvalidResult as exc:
             raise InvalidInput(str(exc)) from None
-        outcome = result.get("status")
         item = self.backend.get(work_id)
+        result = apply_implementation_checks(parsed, expected_evidence(item.metadata))
+        outcome = result.get("status")
         completed = outcome == RunOutcome.COMPLETED
         target = self.completion_status if completed else Status.BLOCKED
         reached = item.status == target or (completed and item.status == Status.DONE)  # DONE: moved on from REVIEW

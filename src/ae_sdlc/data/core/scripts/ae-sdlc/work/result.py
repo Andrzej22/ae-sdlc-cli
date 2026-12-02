@@ -20,8 +20,9 @@ V2_REQUIRED = ("schema_version", "status", "work_items", "changed_files", "block
 V2_OPTIONAL = ("pending_stages", "remediation_rounds_used", "evidence_source")
 _STRING_LISTS = ("work_items", "changed_files", "blockers")
 _COMMENT_KEYS = frozenset({"work_item_id", "text"})
-_CHECK_KEYS = frozenset({"stage", "status", "summary", "command", "failure_class", "evidence"})
+_CHECK_KEYS = frozenset({"id", "stage", "status", "summary", "command", "failure_class", "evidence"})
 _CHECK_REQUIRED = frozenset({"stage", "status", "summary", "command"})
+_CHECK_ID = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")
 _V2_CHECK_KEYS = frozenset({"id", "command", "status", "exit_code", "summary", "failure_class", "evidence", "evidence_source"})
 _V2_CHECK_REQUIRED = frozenset({"id", "status"})
 _STATUS_WORDS = {
@@ -67,6 +68,8 @@ def _check_problems(checks: object) -> list[str]:
             continue
         if check["stage"] != "implementation":
             problems.append(f"{where}.stage must be implementation")
+        if "id" in check and (not isinstance(check["id"], str) or not check["id"] or not set(check["id"]) <= _CHECK_ID):
+            problems.append(f"{where}.id must be a token of letters, digits, '.', '_' or '-'")
         status = check["status"]
         if status not in {"passed", "failed", "inconclusive"}:
             problems.append(f"{where}.status must be passed, failed, or inconclusive")
@@ -101,28 +104,128 @@ def _pending_problems(stages: object) -> list[str]:
     return []
 
 
-def apply_implementation_checks(result: dict) -> dict:
-    """Turn COMPLETED into FAILED when an implementation check failed or is inconclusive.
+@dataclass(frozen=True)
+class ExpectedEvidence:
+    """The implementation evidence a spec demands. An empty value is not permission to skip it.
 
-    A missing or empty check list leaves the result unchanged: a spec may require no check.
-    `exit_code` on an agent-reported check is not runner evidence and does not decide this.
+    `not_required` is the spec's explicit allowance. `required_checks` are the ids the result must
+    report as passed. Setting both is a conflict. These are ids, not commands: the runner compares
+    the agent's report with them and does not watch the session's shell.
+    """
+
+    required_checks: tuple[str, ...] = ()
+    not_required: bool = False
+
+    @property
+    def conflict(self) -> bool:
+        return self.not_required and bool(self.required_checks)
+
+    @property
+    def declared(self) -> bool:
+        return self.not_required or bool(self.required_checks)
+
+
+def expected_evidence(metadata: dict | None) -> ExpectedEvidence:
+    """Read implementation evidence from a work item's metadata. Description lines are already copied there."""
+    metadata = metadata or {}
+    raw = metadata.get("required_checks") or []
+    if isinstance(raw, str):
+        raw = [part.strip() for part in raw.split(",")]
+    ids = tuple(dict.fromkeys(item for item in raw if isinstance(item, str) and item))
+    return ExpectedEvidence(ids, metadata.get("implementation_verification") == "not_required")
+
+
+_REFUSING = frozenset({
+    VerificationStatus.FAILED, VerificationStatus.INCONCLUSIVE,
+    VerificationStatus.PENDING, VerificationStatus.STALE,
+})
+
+
+def _reported_checks(result: dict) -> list[dict]:
+    checks = [check for check in result.get("checks") or [] if isinstance(check, dict)]
+    verification = result.get("verification")
+    if isinstance(verification, dict):
+        checks.extend(check for check in verification.get("checks") or [] if isinstance(check, dict))
+    return checks
+
+
+def _implementation_state(result: dict) -> VerificationStatus | None:
+    verification = result.get("verification")
+    if not isinstance(verification, dict):
+        return None
+    return _STATUS_WORDS.get(str(verification.get("implementation")))
+
+
+def _check_status(check: dict) -> VerificationStatus | None:
+    return _STATUS_WORDS.get(str(check.get("status")))
+
+
+def _state_reasons(checks: list[dict], implementation: VerificationStatus | None) -> list[str]:
+    reasons = [
+        f"implementation check {status.value.lower()}: {check.get('summary') or 'no summary'}"
+        for check in checks if (status := _check_status(check)) in _REFUSING
+    ]
+    if implementation in _REFUSING:
+        reasons.append(f"implementation check {implementation.value.lower()}: implementation evidence")
+    return reasons
+
+
+def _coverage_reasons(checks: list[dict], expected: ExpectedEvidence) -> list[str]:
+    """Name required ids that have no passed report. A refused check is already named elsewhere."""
+    reasons = []
+    for check_id in expected.required_checks:
+        present = [check for check in checks if check.get("id") == check_id]
+        if not present:
+            reasons.append(f"required check missing: {check_id}")
+            continue
+        if any(_check_status(check) == VerificationStatus.PASSED for check in present):
+            continue
+        status = _check_status(present[0])
+        if status not in _REFUSING:
+            reasons.append(f"required check {check_id} is {(status.value if status else 'invalid').lower()}")
+    return reasons
+
+
+def _expectation_reasons(checks: list[dict], implementation: VerificationStatus | None,
+                         expected: ExpectedEvidence | None) -> list[str]:
+    passed = any(_check_status(check) == VerificationStatus.PASSED for check in checks)
+    if expected is not None and expected.conflict:
+        return ["spec declares required checks and not_required"]
+    if implementation == VerificationStatus.NOT_REQUIRED:
+        if expected is not None and expected.not_required:
+            return []
+        if expected is not None and expected.required_checks:
+            return ["implementation evidence is NOT_REQUIRED, but the spec requires checks"]
+        return ["implementation evidence is NOT_REQUIRED, but the spec does not allow it"]
+    if expected is None:
+        if implementation in _REFUSING or passed or any(_check_status(check) in _REFUSING for check in checks):
+            return []
+        return ["implementation evidence is missing"]
+    if not expected.declared:
+        return ["spec does not declare required implementation checks"]
+    if expected.not_required:
+        return []
+    return _coverage_reasons(checks, expected)
+
+
+def apply_implementation_checks(result: dict, expected: ExpectedEvidence | None = None) -> dict:
+    """Turn COMPLETED into FAILED when the implementation evidence does not hold.
+
+    Schema validation only checks the shape. This checks the meaning against the spec's expected
+    evidence. Without `expected`, a pending, stale, failed, or inconclusive state is refused, and so
+    is a COMPLETED result that reports no passing check. Callers that have the spec pass `expected`:
+    NOT_REQUIRED is accepted only when the spec says so, and every required id must be reported passed.
+    Check records stay agent-reported. `exit_code` is not runner evidence and does not decide this.
     """
     if result.get("status") != RunOutcome.COMPLETED:
         return result
-    checks = list(result.get("checks") or [])
-    verification = result.get("verification")
-    implementation = None
-    if isinstance(verification, dict):
-        implementation = _STATUS_WORDS.get(str(verification.get("implementation")))
-        checks.extend(verification.get("checks") or [])
-    bad = [check for check in checks if _STATUS_WORDS.get(str(check.get("status"))) in
-           {VerificationStatus.FAILED, VerificationStatus.INCONCLUSIVE}]
-    if implementation in {VerificationStatus.FAILED, VerificationStatus.INCONCLUSIVE}:
-        bad.append({"status": implementation.value, "summary": "implementation evidence"})
-    if not bad:
+    checks = _reported_checks(result)
+    implementation = _implementation_state(result)
+    reasons = _state_reasons(checks, implementation) + _expectation_reasons(checks, implementation, expected)
+    if not reasons:
         return result
-    reasons = [f"implementation check {str(check.get('status')).lower()}: {check.get('summary') or 'no summary'}" for check in bad]
-    return {**result, "status": RunOutcome.FAILED.value, "blockers": [*result.get("blockers", []), *reasons]}
+    unique = list(dict.fromkeys(reasons))
+    return {**result, "status": RunOutcome.FAILED.value, "blockers": [*result.get("blockers", []), *unique]}
 
 
 def _problems(raw: object) -> list[str]:

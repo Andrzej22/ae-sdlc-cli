@@ -531,7 +531,9 @@ def test_an_epic_is_complete_only_when_its_specs_are_done_not_in_review(fake, re
 
 
 def test_finishing_again_after_a_person_marked_it_done_is_a_repeat(fake, reviewing):
-    issue = reviewing.create(spec())
+    item = spec()
+    item.description += "\n\nae-sdlc-implementation-verification: not_required\n"
+    issue = reviewing.create(item)
     service = WorkService(reviewing)
     service.start_execution(issue.id)
     result = {"status": "COMPLETED", "summary": "ok"}

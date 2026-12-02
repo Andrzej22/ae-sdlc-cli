@@ -135,7 +135,7 @@ def test_frontmatter_roundtrip_is_stable_and_orders_keys(project, load_store):
     assert ws.render_frontmatter(meta2, body2) == once
     keys = [line.split(":")[0] for line in once.split("---")[1].strip().splitlines()]
     assert keys == ["artifact_type", "work_item_id", "title", "status", "epic",
-                    "source_of_truth", "dependencies"]
+                    "source_of_truth", "dependencies", "implementation_verification"]
 
 
 def test_QUIRK_frontmatter_comments_and_multiline_values_are_lost_on_rewrite(project, load_store):

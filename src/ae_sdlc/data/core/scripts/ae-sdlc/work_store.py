@@ -52,7 +52,8 @@ def parse_frontmatter(path: Path) -> tuple[dict[str, Any], str] | None:
 def render_frontmatter(meta: dict[str, Any], body: str) -> str:
     preferred = [
         "artifact_type", "work_item_id", "title", "status", "epic",
-        "source_of_truth", "dependencies", "blocker",
+        "source_of_truth", "dependencies", "dependency_gate", "required_checks",
+        "implementation_verification", "blocker",
     ]
     keys = preferred + [k for k in meta if k not in preferred]
     lines = ["---"]

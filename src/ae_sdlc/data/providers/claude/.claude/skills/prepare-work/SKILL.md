@@ -76,6 +76,8 @@ Prefer existing tests and verification commands over introducing redundant check
 
 For each required verification activity, identify its purpose, execution stage, and expected evidence.
 
+Record the implementation evidence on the spec, not only in prose. `required_checks` lists the check ids the implementation result must include. `implementation_verification: not_required` is the only way to require none. Set one of them. A missing declaration does not mean none are required. An id is letters, digits, `.`, `_`, or `-`.
+
 Do not invent unsupported commands or evaluation infrastructure. Missing verification capabilities must be recorded explicitly.
 
 Keep specifications proportional to the complexity and risk of the requested change. Omit verification stages the change does not need.
@@ -97,6 +99,7 @@ Keep specifications proportional to the complexity and risk of the requested cha
 - `description` is the complete document, following the sections of `docs/product/_templates/spec.md` or `epic.md`, without the frontmatter. Record blocking questions in its "Blocking Questions" section.
 - `status` is `DRAFT` or `READY`, default `DRAFT`. While `blocking_questions` is non-empty, the command stores `READY` as `DRAFT`.
 - `depends_on` holds the `ref` of an earlier spec in this document, or the ID of existing work.
+- `required_checks` is a list of implementation check ids. `implementation_verification` may be `not_required`. Set one of them on every spec. They name evidence, not commands.
 - To change existing work, give its `id` and only the fields that change. An item returned with `"reused": true` already existed and was left unchanged.
 - IDs are assigned by the active backend (`SPEC-001` locally, the provider's key remotely).
 

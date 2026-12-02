@@ -14,7 +14,7 @@ The harness does not know pytest, Jest, Ragas, or any other product tool. A proj
 
 `[implementation]` has limits only. It has no `checks` array. Validation and qualification checks are the arrays below.
 
-A checkpoint records the git HEAD, a digest of the working tree, and a digest of this file. Qualification runs only when validation for that same identity passed. A different tree or a different policy is stale evidence, not a confirmed regression and not a pass. The harness does not interpret scores or metrics. A check passes only when its process exits 0.
+A checkpoint records the git HEAD, a digest of the working tree, and a digest of this file. Qualification runs only when validation evidence is current for that source and this policy. The stage record keeps the source it was produced for. Tree-scoped evidence still covers a later commit of the same tree, because the check result does not depend on commit identity; that commit does not rewrite the record. A different tree or a different policy is stale evidence, not a confirmed regression and not a pass. The harness does not interpret scores or metrics. A check passes only when its process exits 0 and the source is unchanged when the process returns.
 
 ## Limits
 
@@ -30,7 +30,15 @@ Omitted limits use these values. They are a ceiling, not a number of rounds the 
 
 The workflow never starts a remediation session. `--remediate` does, and only when rounds remain. The count is kept under `.ae-sdlc-runtime/remediation/` and is not cleared by another workflow run or by requeue. When it is exhausted, the command refuses and starts nothing.
 
-`require_scoped_verification` and `require_diff_review` tell the implementation session to keep its checks scoped to the spec and to review its own diff. The runner still compares claimed paths with the working tree.
+`require_scoped_verification` and `require_diff_review` tell the implementation session to keep its checks scoped to the spec and to review its own diff. They do not decide `COMPLETED`. The runner still compares claimed paths with the working tree.
+
+## Implementation evidence
+
+The spec decides which implementation checks are mandatory. `required_checks` lists their ids. `implementation_verification: not_required` is the explicit statement that this spec requires none. On Linear and Jira the same facts are description lines, `ae-sdlc-required-checks:` and `ae-sdlc-implementation-verification: not_required`. Leaving both unset does not mean the checks are optional.
+
+JSON Schema checks that a result has the right shape. It does not check that this spec's checks were reported. The runner does that when it accepts the result. `COMPLETED` stands when every required id is reported passed, and `verification.implementation` is `PASSED` when the result has that field. It also stands when the spec says not required and the implementation state is `NOT_REQUIRED`, `PASSED`, or absent, with no failed, inconclusive, pending, or stale check. `PENDING`, `STALE`, `INCONCLUSIVE`, `FAILED`, and a missing required id do not.
+
+Those check records are agent-reported. The runner does not watch the session's shell, and an `exit_code` on a check is not runner evidence. On a schema v2 result `evidence_source` is `agent`.
 
 ## Checks
 
@@ -104,4 +112,4 @@ ae-sdlc qualify-work --checkpoint <ID>
 
 `continue_on_failure` continues only when the failed spec left the working tree unchanged. A failed validation or qualification stops the run. The next run resumes a pending stage for the same tree and does not repeat a finished spec. A failed stage on that same tree is reported and not rerun; `validate-work` and `qualify-work` are the explicit retry. Qualification runs its checks only when HEAD is a commit whose tree matches the working tree. Until then the checkpoint stays `QUALIFICATION_PENDING`.
 
-Evidence is stored under `.ae-sdlc-runtime/checkpoints/<id>/`: `checkpoint.json`, `validation.json`, `qualification.json`, and `logs/<check-id>.log`. `checkpoint.json` keeps the git HEAD, the working-tree digest, and a derived `state`.
+Evidence is stored under `.ae-sdlc-runtime/checkpoints/<id>/`: `checkpoint.json`, `validation.json`, `qualification.json`, and `logs/<check-id>.log`. Each stage record keeps the git HEAD, the working-tree digest, the policy digest, and the identity it was produced for. Readiness is that record. A later commit of the same tree does not rewrite it. `checkpoint.json` keeps a derived `state`.

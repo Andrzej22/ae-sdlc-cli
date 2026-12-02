@@ -265,7 +265,8 @@ def test_runner_accepts_an_injected_backend(project, load_store, monkeypatch):
                                     run=lambda *a, **k: (0, agent_result("COMPLETED", summary="ok")))
     monkeypatch.setattr(providers, "resolve", lambda n=None: "fake")
     monkeypatch.setattr(providers, "load", lambda n: adapter)
-    fake = FakeBackend(models, [models.WorkItem("ENG-1", "spec", "T", "", "READY")])
+    fake = FakeBackend(models, [models.WorkItem(
+        "ENG-1", "spec", "T", "", "READY", metadata={"implementation_verification": "not_required"})])
     assert run_workflow.main(["nightly", "ENG-1"], backend=fake) == 0
     assert fake.items["ENG-1"].status == "DONE"
 

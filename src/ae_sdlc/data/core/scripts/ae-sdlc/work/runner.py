@@ -27,7 +27,10 @@ from .checkpoints import (
 )
 from .pending import PendingUpdates, runner_lock
 from .remediation import implementation_budget, record_implementation_rounds
-from .result import InvalidResult, apply_implementation_checks, failed_result, parse_execute_result, verify_changes
+from .result import (
+    ExpectedEvidence, InvalidResult, apply_implementation_checks, expected_evidence, failed_result,
+    parse_execute_result, verify_changes,
+)
 from .service import ExecutionContext, FinishedExecution, WorkService, decide_outcome
 from .verification_policy import load_policy
 
@@ -56,6 +59,20 @@ def _summary_line(item: Any) -> str:
 
 def _untrusted(text: str) -> str:
     return text.replace("</tracker_comments", "&lt;/tracker_comments")
+
+
+def _evidence_line(evidence: ExpectedEvidence) -> str:
+    """Tell the session which implementation evidence this spec will be judged against."""
+    if evidence.conflict:
+        return "The spec declares required checks and not_required. Do not report COMPLETED."
+    if evidence.not_required:
+        return (
+            "implementation_verification=not_required. "
+            "Report COMPLETED only with no failed, pending, stale, or inconclusive implementation evidence."
+        )
+    if evidence.required_checks:
+        return f"required_checks={','.join(evidence.required_checks)}. Report each id passed before COMPLETED."
+    return "The spec does not declare required implementation checks. COMPLETED will be refused."
 
 
 def render_context(context: ExecutionContext, comment_chars: int) -> str:
@@ -194,7 +211,8 @@ class _Run:
             "Stop without another fix cycle when it is 0. "
             "When this session uses fix cycles, set remediation_rounds_used to how many."
         )
-        tail = "\n\n".join(part for part in (self.background_tail, budget_line, extra) if part)
+        evidence_line = _evidence_line(expected_evidence(context.item.metadata))
+        tail = "\n\n".join(part for part in (self.background_tail, budget_line, evidence_line, extra) if part)
         before = worktree.snapshot(self.root)
         try:
             rc, raw = self.adapter.run("execute-work", spec_id, tail, self.schema, self.settings.model, background=True)
@@ -207,9 +225,10 @@ class _Run:
         (self.run_dir / f"{spec_id}.json").write_text(json.dumps(raw, indent=2, ensure_ascii=False) + "\n",
                                                       encoding="utf-8")
         try:
-            result = apply_implementation_checks(parse_execute_result(raw))
+            parsed = parse_execute_result(raw)
         except InvalidResult as exc:
             return rc, failed_result(str(exc), "Agent result failed validation."), None
+        result = apply_implementation_checks(parsed, expected_evidence(context.item.metadata))
         result, verification = verify_changes(result, actual, lambda p: worktree.is_ignored(self.root, p), self.root)
         return rc, result, verification.report()
 
@@ -391,8 +410,9 @@ class _Run:
         self.report["checkpoints"].append({"id": summary["id"], "state": summary["state"], "resumed": True,
                                            stage: summary["status"]})
         self.report["resume"] = {"id": summary["id"], "state": summary["state"], "action": stage}
-        if summary["status"] == "pending" and not self.settings.qualification.required:
-            # The tree is not a commit yet. Do not block later implementation, and do not call it a pass.
+        if summary["status"] in {"pending", "not_configured"} and not self.settings.qualification.required:
+            # Not a pass. An uncommitted tree, or a project with no checks, must not block later
+            # implementation and must not be reported as qualified.
             return True
         if summary["failed"] or (self.settings.qualification.required and summary["state"] != "QUALIFIED"):
             self.report["verification_failed"] = True

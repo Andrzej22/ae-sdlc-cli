@@ -71,8 +71,10 @@ def test_smoke_prepare_execute_and_report(name, project):
             yield WorkService(backend_type(measured, settings), root=project)
 
     doc = {"epic": {"title": f"ae-sdlc e2e {tag}", "description": BODY, "status": "READY"},
-           "specs": [{"ref": "a", "title": f"first {tag}", "description": BODY, "status": "READY"},
-                     {"ref": "b", "title": f"second {tag}", "description": BODY, "status": "READY", "depends_on": ["a"]}]}
+           "specs": [{"ref": "a", "title": f"first {tag}", "description": BODY, "status": "READY",
+                      "implementation_verification": "not_required"},
+                     {"ref": "b", "title": f"second {tag}", "description": BODY, "status": "READY",
+                      "depends_on": ["a"], "implementation_verification": "not_required"}]}
     with services() as service:
         first = publish(service.backend, doc)
         again = publish(service.backend, doc)

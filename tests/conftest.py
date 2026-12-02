@@ -27,6 +27,9 @@ def write_spec(project: Path, work_id: str, *, status="READY", epic="", deps=Non
     fm = [f"artifact_type: {kind}", f"work_item_id: {work_id}", f"title: {title}", f"status: {status}"]
     if kind == "spec":
         fm += [f"epic: {epic}", "source_of_truth: repository", f"dependencies: {deps!r}".replace("'", '"')]
+        # Fixtures opt out unless they name checks. A real spec has to declare one or the other.
+        if "implementation_verification" not in extra and "required_checks" not in extra:
+            fm.append("implementation_verification: not_required")
     else:
         fm += ["source_of_truth: repository"]
     if extra:

@@ -30,7 +30,11 @@ def rig(project, load_store, monkeypatch):
             self.fail_transitions_to = set()
 
         def add(self, work_id, kind="spec", status="READY", **kw):
-            self.items[work_id] = models.WorkItem(work_id, kind, f"title {work_id}", f"body of {work_id}", status, **kw)
+            metadata = dict(kw.pop("metadata", {}) or {})
+            if kind == "spec" and "required_checks" not in metadata and "implementation_verification" not in metadata:
+                metadata["implementation_verification"] = "not_required"
+            self.items[work_id] = models.WorkItem(
+                work_id, kind, f"title {work_id}", f"body of {work_id}", status, metadata=metadata, **kw)
 
         def get(self, work_id):
             if work_id not in self.items:

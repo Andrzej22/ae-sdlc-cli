@@ -153,7 +153,7 @@ def test_a_timeout_is_a_failed_check(tmp_path, monkeypatch):
 
 
 def test_qualification_refuses_a_failed_validation_without_running_its_checks(tmp_path):
-    marker = tmp_path / "qualified"
+    marker = _probe(tmp_path, "qualified")
     script = tmp_path / "qualify_check.py"
     script.write_text(f"from pathlib import Path\nPath({str(marker)!r}).write_text('yes')\n", encoding="utf-8")
     write_policy(tmp_path, command_policy(
@@ -171,7 +171,7 @@ def test_qualification_refuses_a_failed_validation_without_running_its_checks(tm
 @needs_git
 def test_qualification_accepts_the_same_identity_and_rejects_a_later_tree(tmp_path):
     init_repo(tmp_path)
-    marker = tmp_path / "qualified"
+    marker = _probe(tmp_path, "qualified")
     script = tmp_path / "qualify_check.py"
     script.write_text(f"from pathlib import Path\nPath({str(marker)!r}).write_text('yes')\n", encoding="utf-8")
     write_policy(tmp_path, command_policy(
@@ -194,7 +194,7 @@ def test_qualification_accepts_the_same_identity_and_rejects_a_later_tree(tmp_pa
 @needs_git
 def test_qualification_stays_pending_until_the_tree_is_committed(tmp_path):
     init_repo(tmp_path)
-    marker = tmp_path / "qualified"
+    marker = _probe(tmp_path, "qualified")
     script = tmp_path / "qualify_check.py"
     script.write_text(f"from pathlib import Path\nPath({str(marker)!r}).write_text('yes')\n", encoding="utf-8")
     write_policy(tmp_path, command_policy(
@@ -207,6 +207,166 @@ def test_qualification_stays_pending_until_the_tree_is_committed(tmp_path):
     code, qualification = qualify_work(tmp_path, validation["checkpoint"])
     assert code == 1 and qualification["status"] == "pending" and "reachable commit" in qualification["error"]
     assert not marker.exists()
+
+
+def _probe(root: Path, name: str) -> Path:
+    """A file a check may write. `.ae-sdlc-runtime` is outside the source snapshot."""
+    return root / ".ae-sdlc-runtime" / name
+
+
+def _stage_file(root: Path, checkpoint_id: str, stage: str) -> dict:
+    path = root / ".ae-sdlc-runtime" / "checkpoints" / checkpoint_id / f"{stage}.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@needs_git
+def test_a_check_that_changes_tracked_files_is_not_a_pass(tmp_path):
+    from ae_sdlc.work.checkpoints import checkpoint_batch, source_identity, spec_gate_met, status_summary_lines
+
+    init_repo(tmp_path)
+    script = tmp_path / "mutate.py"
+    script.write_text("from pathlib import Path\nPath('generated.txt').write_text('changed')\n", encoding="utf-8")
+    write_policy(tmp_path, command_policy(argv_table("validation", "tests", [sys.executable, "mutate.py"])))
+    commit_all(tmp_path)
+    summary = checkpoint_batch(tmp_path, ["SPEC-001"])
+    assert summary["validation"] == "stale" and summary["state"] == "STALE" and summary["failed"] is True
+    stored = _stage_file(tmp_path, summary["id"], "validation")
+    assert stored["status"] == "stale" and stored["worktree_digest"]
+    assert stored["worktree_digest"] != source_identity(tmp_path)["worktree_digest"]
+    assert spec_gate_met(tmp_path, "SPEC-001", "validation") is False
+    lines = status_summary_lines(tmp_path, [("SPEC-001", "DONE")])
+    assert "Qualification: Stale" in lines and "Release readiness: Not qualified" in lines
+
+
+@needs_git
+def test_a_later_commit_of_the_same_tree_does_not_rewrite_validation_origin(tmp_path):
+    from ae_sdlc.work.checkpoints import (
+        StageEvidence, SourceIdentity, evidence_is_current, source_identity,
+    )
+    from ae_sdlc.work.verification_policy import load_policy
+
+    init_repo(tmp_path)
+    write_policy(tmp_path, command_policy(
+        argv_table("validation", "tests", passing_argv()),
+        argv_table("qualification", "release", passing_argv()),
+        qualification=True,
+    ))
+    commit_all(tmp_path)
+    code, validation = validate_work(tmp_path)
+    assert code == 0 and validation["status"] == "passed"
+    original = _stage_file(tmp_path, validation["checkpoint"], "validation")
+    subprocess.run(
+        ["git", "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "same tree"],
+        cwd=tmp_path, check=True,
+    )
+    code, qualification = qualify_work(tmp_path, validation["checkpoint"])
+    assert code == 0 and qualification["status"] == "passed"
+    kept = _stage_file(tmp_path, validation["checkpoint"], "validation")
+    assert kept["identity"] == original["identity"]
+    assert kept["git_head"] == original["git_head"]
+    assert kept["checks"][0]["identity"] == original["identity"]
+    current = source_identity(tmp_path)
+    assert current["git_head"] != original["git_head"]
+    policy = load_policy(tmp_path)
+    assert evidence_is_current(StageEvidence.from_document(kept), SourceIdentity.from_mapping(current), policy)
+    qualified = _stage_file(tmp_path, validation["checkpoint"], "qualification")
+    assert qualified["git_head"] == current["git_head"] and qualified["identity"] == current["identity"]
+    rewritten = json.loads(json.dumps(kept))
+    rewritten["identity"] = current["identity"]
+    for check in rewritten["checks"]:
+        check["identity"] = current["identity"]
+    assert evidence_is_current(StageEvidence.from_document(rewritten), SourceIdentity.from_mapping(current), policy) is False
+
+
+@needs_git
+def test_commit_scoped_evidence_does_not_cover_a_new_commit(tmp_path):
+    from ae_sdlc.work.checkpoints import StageEvidence, SourceIdentity, evidence_is_current, source_identity
+    from ae_sdlc.work.verification_policy import load_policy
+
+    init_repo(tmp_path)
+    write_policy(tmp_path, command_policy(
+        argv_table("validation", "tests", passing_argv()),
+        argv_table("qualification", "release", passing_argv()),
+        qualification=True,
+    ))
+    commit_all(tmp_path)
+    _code, validation = validate_work(tmp_path)
+    path = tmp_path / ".ae-sdlc-runtime" / "checkpoints" / validation["checkpoint"] / "validation.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["identity_scope"] = "commit"
+    for check in document["checks"]:
+        check["identity_scope"] = "commit"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    policy = load_policy(tmp_path)
+    current = source_identity(tmp_path)
+    assert evidence_is_current(StageEvidence.from_document(document), SourceIdentity.from_mapping(current), policy)
+    subprocess.run(
+        ["git", "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "same tree"],
+        cwd=tmp_path, check=True,
+    )
+    later = source_identity(tmp_path)
+    assert evidence_is_current(StageEvidence.from_document(document), SourceIdentity.from_mapping(later), policy) is False
+    code, qualification = qualify_work(tmp_path, validation["checkpoint"])
+    assert code == 1 and qualification["status"] == "stale"
+    kept = json.loads(path.read_text(encoding="utf-8"))
+    assert kept["git_head"] == document["git_head"] and kept["identity"] == document["identity"]
+
+
+@needs_git
+def test_a_policy_change_makes_passed_evidence_stale_for_every_reader(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from ae_sdlc.work.checkpoints import checkpoint_batch, requirements_met, spec_gate_met, status_summary_lines
+    from ae_sdlc.work.verification_policy import load_policy
+
+    init_repo(tmp_path)
+    write_policy(tmp_path, command_policy(
+        argv_table("validation", "tests", passing_argv()),
+        argv_table("qualification", "release", passing_argv()),
+        qualification=True,
+    ))
+    commit_all(tmp_path)
+    summary = checkpoint_batch(tmp_path, ["SPEC-001"])
+    assert summary["qualification"] == "passed" and summary["state"] == "QUALIFIED"
+    assert spec_gate_met(tmp_path, "SPEC-001", "qualification") is True
+    assert requirements_met(tmp_path, ["SPEC-001"], ["qualification"]) is True
+    assert "Release readiness: Qualified" in status_summary_lines(tmp_path, [("SPEC-001", "DONE")])
+
+    monkeypatch.setattr(
+        "ae_sdlc.work.checkpoints.load_policy",
+        lambda root: replace(load_policy(root), digest="different"),
+    )
+    assert spec_gate_met(tmp_path, "SPEC-001", "qualification") is False
+    assert spec_gate_met(tmp_path, "SPEC-001", "validation") is False
+    assert requirements_met(tmp_path, ["SPEC-001"], ["qualification"]) is False
+    lines = status_summary_lines(tmp_path, [("SPEC-001", "DONE")])
+    assert "Qualification: Stale" in lines and "Release readiness: Not qualified" in lines
+    code, again = qualify_work(tmp_path, summary["id"])
+    assert code == 1 and again["status"] == "stale"
+
+
+@needs_git
+def test_qualification_remediation_does_not_retarget_validation_onto_a_new_tree(tmp_path):
+    init_repo(tmp_path)
+    write_policy(tmp_path, command_policy(
+        argv_table("validation", "tests", passing_argv()),
+        argv_table("qualification", "release", failing_argv()),
+        qualification=True,
+    ))
+    commit_all(tmp_path)
+    _code, validation = validate_work(tmp_path)
+    code, qualification = qualify_work(tmp_path, validation["checkpoint"])
+    assert code == 1 and qualification["status"] == "failed"
+    original = _stage_file(tmp_path, validation["checkpoint"], "validation")
+
+    def run_agent(_prompt):
+        (tmp_path / "fix.txt").write_text("fix", encoding="utf-8")
+
+    code, remediated = qualify_work(tmp_path, validation["checkpoint"], remediate=True, run_agent=run_agent)
+    assert code == 1 and remediated["status"] == "stale"
+    kept = _stage_file(tmp_path, validation["checkpoint"], "validation")
+    assert kept["identity"] == original["identity"] and kept["git_head"] == original["git_head"]
+    assert kept["checks"][0]["identity"] == original["checks"][0]["identity"]
 
 
 # --- remediation -------------------------------------------------------------------------------------------
@@ -297,8 +457,34 @@ def test_a_disabled_policy_keeps_the_spec_run_successful(runner, project):
     assert runner.main(["nightly", "SPEC-001"]) == 0
     report = json.loads(next((project / ".ae-sdlc-runtime" / "runs").glob("*-nightly/report.json")).read_text())
     assert report["verification_failed"] is False
-    assert report["checkpoints"][0]["validation"] == "not_configured"
+    checkpoint = report["checkpoints"][0]
+    assert checkpoint["validation"] == "not_configured"
+    assert checkpoint["qualification"] == "not_configured"
+    assert checkpoint["state"] == "QUALIFICATION_PENDING"
     assert runner.calls == ["SPEC-001"]
+
+
+def test_unconfigured_qualification_does_not_block_the_next_spec(runner, project):
+    _set_workflow(project, **{"max_specs = 10": "max_specs = 1"})
+    write_spec(project, "EPIC-001", kind="epic")
+    write_spec(project, "SPEC-001", epic="EPIC-001")
+    write_spec(project, "SPEC-002", epic="EPIC-001")
+    assert runner.main(["nightly", "EPIC-001"]) == 0
+    assert runner.calls == ["SPEC-001"]
+    runner.calls.clear()
+    assert runner.main(["nightly", "EPIC-001"]) == 0
+    assert runner.calls == ["SPEC-002"]
+
+
+def test_required_qualification_fails_the_run_when_it_is_not_configured(runner, project):
+    _set_workflow(project, **{"required = false": "required = true"})
+    write_spec(project, "SPEC-001")
+    assert runner.main(["nightly", "SPEC-001"]) == 1
+    report = json.loads(next((project / ".ae-sdlc-runtime" / "runs").glob("*-nightly/report.json")).read_text())
+    checkpoint = report["checkpoints"][0]
+    assert report["verification_failed"] is True
+    assert checkpoint["qualification"] == "not_configured"
+    assert checkpoint["state"] == "QUALIFICATION_FAILED"
 
 
 def test_failed_validation_does_not_run_the_spec_again(runner, project):
@@ -389,7 +575,7 @@ def test_failed_validation_stops_the_next_batch(runner, project):
 @needs_git
 def test_workflow_end_qualifies_once_and_manual_does_not(runner, project):
     init_repo(project)
-    marker = project / "qualified-count.txt"
+    marker = _probe(project, "qualified-count.txt")
     script = project / "qualify_check.py"
     script.write_text(
         "from pathlib import Path\n"
@@ -451,7 +637,7 @@ def test_continue_on_failure_does_not_cross_a_dirty_tree(runner, project, monkey
 def test_a_later_run_resumes_qualification_without_repeating_the_spec(runner, project):
     init_repo(project)
     commit_all(project)
-    marker = project / "qualified"
+    marker = _probe(project, "qualified")
     script = project / "qualify_check.py"
     script.write_text(f"from pathlib import Path\nPath({str(marker)!r}).write_text('yes')\n", encoding="utf-8")
     write_policy(project, command_policy(
@@ -470,8 +656,7 @@ def test_a_later_run_resumes_qualification_without_repeating_the_spec(runner, pr
     assert marker.is_file()
 
 
-def test_dependency_gate_and_epic_exit_use_checkpoint_evidence(project):
-    from ae_sdlc.work.checkpoints import checkpoint_batch
+def _qualification_gate(project):
     from ae_sdlc.work.backends.local import LocalWorkBackend
     from ae_sdlc.work.service import WorkService
     from work_store import WorkStore
@@ -479,14 +664,85 @@ def test_dependency_gate_and_epic_exit_use_checkpoint_evidence(project):
     write_spec(project, "EPIC-001", kind="epic", extra='exit_requirements: ["qualification"]')
     write_spec(project, "SPEC-001", epic="EPIC-001", status="DONE")
     write_spec(project, "SPEC-002", epic="EPIC-001", deps=["SPEC-001"], extra="dependency_gate: qualification")
-    service = WorkService(LocalWorkBackend(WorkStore(project)), root=project)
+    return WorkService(LocalWorkBackend(WorkStore(project)), root=project)
+
+
+def test_unconfigured_qualification_does_not_open_the_gate(project):
+    from ae_sdlc.work.checkpoints import checkpoint_batch
+
+    service = _qualification_gate(project)
     assert [item.id for item in service.eligible_specs("EPIC-001")] == []
     assert service.epic_progress("EPIC-001")["complete"] is False
     summary = checkpoint_batch(project, ["SPEC-001"], release_spec_ids=["SPEC-001", "SPEC-002"])
+    assert summary["validation"] == "not_configured"
+    assert summary["qualification"] == "not_configured"
+    assert summary["state"] == "QUALIFICATION_PENDING"
+    assert summary["failed"] is False
+    assert [item.id for item in service.eligible_specs("EPIC-001")] == []
+    service.backend.transition("SPEC-002", "DONE")
+    progress = service.epic_progress("EPIC-001")
+    assert progress["complete"] is False
+    assert progress["evidence_ready"] is False
+    lines = service.workflow_status_lines("EPIC-001")
+    assert "Qualification: Not configured" in lines
+    assert "Release readiness: Not qualified" in lines
+
+
+def test_passed_validation_without_qualification_stays_unqualified(project):
+    from ae_sdlc.work.checkpoints import checkpoint_batch
+
+    service = _qualification_gate(project)
+    write_policy(project, command_policy(argv_table("validation", "tests", passing_argv())))
+    summary = checkpoint_batch(project, ["SPEC-001"], release_spec_ids=["SPEC-001", "SPEC-002"])
+    assert summary["validation"] == "passed"
+    assert summary["qualification"] == "not_configured"
+    assert summary["state"] == "QUALIFICATION_PENDING"
+    assert summary["failed"] is False
+    assert [item.id for item in service.eligible_specs("EPIC-001")] == []
+
+
+@needs_git
+def test_passed_qualification_opens_the_gate_and_can_finish_the_epic(project):
+    from ae_sdlc.work.checkpoints import checkpoint_batch
+
+    init_repo(project)
+    service = _qualification_gate(project)
+    write_policy(project, command_policy(
+        argv_table("validation", "tests", passing_argv()),
+        argv_table("qualification", "release", passing_argv()),
+        qualification=True,
+    ))
+    commit_all(project)
+    summary = checkpoint_batch(project, ["SPEC-001"], release_spec_ids=["SPEC-001", "SPEC-002"])
+    assert summary["validation"] == "passed"
+    assert summary["qualification"] == "passed"
     assert summary["state"] == "QUALIFIED"
     assert [item.id for item in service.eligible_specs("EPIC-001")] == ["SPEC-002"]
     service.backend.transition("SPEC-002", "DONE")
+    assert service.epic_progress("EPIC-001")["complete"] is False
+    commit_all(project)
+    finished = checkpoint_batch(project, ["SPEC-001", "SPEC-002"], release_spec_ids=["SPEC-001", "SPEC-002"])
+    assert finished["qualification"] == "passed"
+    assert finished["state"] == "QUALIFIED"
     assert service.epic_progress("EPIC-001")["complete"] is True
     lines = service.workflow_status_lines("EPIC-001")
+    assert "Qualification: Passed" in lines
     assert "Release readiness: Qualified" in lines
-    assert any(line.startswith("Validated batches:") for line in lines)
+
+
+def test_not_required_does_not_apply_the_qualification_gate(project):
+    from ae_sdlc.work.checkpoints import _assign_state, checkpoint_batch, spec_gate_met
+
+    service = _qualification_gate(project)
+    summary = checkpoint_batch(project, ["SPEC-001"], release_spec_ids=["SPEC-001", "SPEC-002"])
+    assert spec_gate_met(project, "SPEC-001", "qualification") is False
+    directory = project / ".ae-sdlc-runtime" / "checkpoints" / summary["id"]
+    qualification = json.loads((directory / "qualification.json").read_text(encoding="utf-8"))
+    qualification["status"] = "not_required"
+    (directory / "qualification.json").write_text(json.dumps(qualification), encoding="utf-8")
+    checkpoint = json.loads((directory / "checkpoint.json").read_text(encoding="utf-8"))
+    assert _assign_state(
+        project, checkpoint, qualification_due=False, qualification_required=False, qualification_deferred=False,
+    ) == "QUALIFICATION_PENDING"
+    assert spec_gate_met(project, "SPEC-001", "qualification") is True
+    assert [item.id for item in service.eligible_specs("EPIC-001")] == ["SPEC-002"]

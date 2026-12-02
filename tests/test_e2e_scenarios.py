@@ -36,7 +36,13 @@ TRANSITION_TOOL = {"linear": "save_issue", "jira": "transitionJiraIssue"}
 
 
 def spec_doc(*specs: dict, epic: bool = True) -> dict:
-    doc: dict = {"specs": [{"description": BODY, "status": "READY", **s} for s in specs]}
+    items = []
+    for spec in specs:
+        item = {"description": BODY, "status": "READY", **spec}
+        if "required_checks" not in item and "implementation_verification" not in item:
+            item["implementation_verification"] = "not_required"
+        items.append(item)
+    doc: dict = {"specs": items}
     if epic:
         doc["epic"] = {"title": "Billing", "description": BODY, "status": "READY"}
     return doc

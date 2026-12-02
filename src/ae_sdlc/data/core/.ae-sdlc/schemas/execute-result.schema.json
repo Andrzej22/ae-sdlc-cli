@@ -18,6 +18,7 @@
       "additionalProperties": false,
       "required": ["stage", "status", "summary", "command"],
       "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
         "stage": {"enum": ["implementation"]},
         "status": {"enum": ["passed", "failed", "inconclusive"]},
         "summary": {"type": "string"},

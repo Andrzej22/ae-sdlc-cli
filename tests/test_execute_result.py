@@ -12,7 +12,11 @@ from conftest import agent_result, write_spec
 
 from ae_sdlc import installer
 from ae_sdlc.work import worktree
-from ae_sdlc.work.result import OPTIONAL, REQUIRED, V2_OPTIONAL, V2_REQUIRED, InvalidResult, apply_implementation_checks, parse_execute_result, verify_changes
+from ae_sdlc.work.markers import embed_evidence, metadata_evidence
+from ae_sdlc.work.result import (
+    OPTIONAL, REQUIRED, V2_OPTIONAL, V2_REQUIRED, ExpectedEvidence, InvalidResult, apply_implementation_checks,
+    expected_evidence, parse_execute_result, verify_changes,
+)
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -101,6 +105,7 @@ def test_a_failure_class_with_its_required_evidence_is_accepted():
      "evidence is required for PRE_EXISTING_FAILURE"),
     ({**agent_result(), "checks": [check(status="inconclusive", failure_class="MODEL_VARIANCE", evidence="  ")]},
      "evidence is required for MODEL_VARIANCE"),
+    ({**agent_result(), "checks": [check(id="bad id")]}, "id must be a token"),
     ({**agent_result(), "checks": [check(status="failed", failure_class="NOPE")]}, "not a known class"),
     ({**agent_result(), "pending_stages": ["implementation"]}, "pending_stages must be a list"),
 ])
@@ -133,6 +138,67 @@ def test_schema_v2_records_agent_evidence_without_trusting_its_exit_code():
     downgraded = apply_implementation_checks(parse_execute_result(failed))
     assert downgraded["status"] == "FAILED"
     assert any("broke" in item for item in downgraded["blockers"])
+
+
+def v2_result(implementation: str, checks: list[dict] | None = None, status: str = "COMPLETED") -> dict:
+    return {
+        "schema_version": 2, "status": status, "work_items": ["SPEC-001"], "changed_files": ["src/a.py"],
+        "blockers": [], "summary": "done", "comments": [], "failures": [],
+        "verification": {"implementation": implementation, "checks": checks or []},
+    }
+
+
+def test_completed_requires_passing_evidence_for_every_required_check():
+    required = ExpectedEvidence(("authorization-invariant", "repository-contract"))
+    passed = v2_result("PASSED", [
+        {"id": "authorization-invariant", "status": "PASSED"},
+        {"id": "repository-contract", "status": "PASSED", "exit_code": 1},
+    ])
+    assert apply_implementation_checks(parse_execute_result(passed), required)["status"] == "COMPLETED"
+    pending = apply_implementation_checks(parse_execute_result(v2_result("PENDING")))
+    stale = apply_implementation_checks(parse_execute_result(v2_result("STALE")), required)
+    missing = apply_implementation_checks(parse_execute_result(v2_result("PASSED", [
+        {"id": "authorization-invariant", "status": "PASSED"}])), required)
+    assert pending["status"] == "FAILED" and "implementation check pending: implementation evidence" in pending["blockers"]
+    assert stale["status"] == "FAILED" and any("stale" in item for item in stale["blockers"])
+    assert missing["status"] == "FAILED" and "required check missing: repository-contract" in missing["blockers"]
+    empty = apply_implementation_checks(parse_execute_result(v2_result("PASSED")))
+    assert empty["status"] == "FAILED" and "implementation evidence is missing" in empty["blockers"]
+
+
+def test_not_required_is_accepted_only_when_the_spec_allows_it():
+    allowed = ExpectedEvidence(not_required=True)
+    opted_out = apply_implementation_checks(parse_execute_result(v2_result("NOT_REQUIRED")), allowed)
+    assert opted_out["status"] == "COMPLETED"
+    refused = apply_implementation_checks(parse_execute_result(v2_result("NOT_REQUIRED")))
+    assert refused["status"] == "FAILED" and "does not allow it" in refused["blockers"][-1]
+    still_pending = apply_implementation_checks(parse_execute_result(v2_result("PENDING")), allowed)
+    assert still_pending["status"] == "FAILED"
+    conflict = ExpectedEvidence(("authorization-invariant",), not_required=True)
+    both = apply_implementation_checks(parse_execute_result(v2_result("PASSED", [
+        {"id": "authorization-invariant", "status": "PASSED"}])), conflict)
+    assert both["status"] == "FAILED" and "not_required" in both["blockers"][-1]
+
+
+def test_a_spec_that_declares_nothing_cannot_complete():
+    undeclared = apply_implementation_checks(
+        parse_execute_result(v2_result("PASSED", [{"id": "authorization-invariant", "status": "PASSED"}])),
+        ExpectedEvidence())
+    assert undeclared["status"] == "FAILED" and "does not declare" in undeclared["blockers"][-1]
+    v1 = apply_implementation_checks(agent_result("COMPLETED", checks=[check(id="authorization-invariant")]),
+                                     ExpectedEvidence(("authorization-invariant",)))
+    assert v1["status"] == "COMPLETED"
+    absent = apply_implementation_checks(agent_result("COMPLETED"), ExpectedEvidence(("authorization-invariant",)))
+    assert absent["status"] == "FAILED" and "required check missing: authorization-invariant" in absent["blockers"]
+
+
+def test_required_checks_round_trip_through_description_lines():
+    text = embed_evidence("Body", required_checks=["authorization-invariant", "repository-contract"])
+    assert metadata_evidence({}, text)["required_checks"] == ["authorization-invariant", "repository-contract"]
+    opted = embed_evidence("Body", implementation_verification="not_required")
+    assert metadata_evidence({}, opted)["implementation_verification"] == "not_required"
+    assert expected_evidence(metadata_evidence({}, text)).required_checks == (
+        "authorization-invariant", "repository-contract")
 
 
 def test_completed_with_a_failed_or_inconclusive_check_is_downgraded():
@@ -299,6 +365,39 @@ def test_runner_records_implementation_checks(git_runner, project, load_store):
     assert load_store.WorkStore(project).get("SPEC-001").status == "DONE"
     entry = _report(project)["completed"][0]
     assert entry["checks"] == checks and entry["pending_stages"] == ["release_qualification"]
+
+
+def test_runner_refuses_completed_without_the_spec_required_check(git_runner, project, load_store):
+    write_spec(project, "SPEC-001", extra='required_checks: ["authorization-invariant", "repository-contract"]')
+    git(project, "add", ".")
+    git(project, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "spec")
+    git_runner.plan.update(writes=["src/app.py"], result=agent_result(
+        "COMPLETED", summary="ok", changed_files=["src/app.py"],
+        checks=[check(id="authorization-invariant")]))
+    assert git_runner.main(["nightly", "SPEC-001"]) == 1
+    assert load_store.WorkStore(project).get("SPEC-001").status == "BLOCKED"
+    assert "required check missing: repository-contract" in _report(project)["failed"][0]["reason"]
+
+
+def test_runner_accepts_completed_when_every_required_check_passed(git_runner, project, load_store):
+    write_spec(project, "SPEC-001", extra='required_checks: ["authorization-invariant"]')
+    git(project, "add", ".")
+    git(project, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "spec")
+    checks = [check(id="authorization-invariant")]
+    git_runner.plan.update(writes=["src/app.py"], result=agent_result(
+        "COMPLETED", summary="ok", changed_files=["src/app.py"], checks=checks))
+    assert git_runner.main(["nightly", "SPEC-001"]) == 0
+    assert load_store.WorkStore(project).get("SPEC-001").status == "DONE"
+    assert _report(project)["completed"][0]["checks"] == checks
+
+
+def test_runner_blocks_pending_evidence_even_when_the_spec_requires_none(git_runner, project, load_store):
+    write_spec(project, "SPEC-001")
+    git(project, "add", ".")
+    git(project, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "spec")
+    git_runner.plan.update(writes=["src/app.py"], result=v2_result("PENDING"))
+    assert git_runner.main(["nightly", "SPEC-001"]) == 1
+    assert "implementation check pending: implementation evidence" in _report(project)["failed"][0]["reason"]
 
 
 def test_runner_blocks_a_completed_result_whose_implementation_check_failed(git_runner, project, load_store):

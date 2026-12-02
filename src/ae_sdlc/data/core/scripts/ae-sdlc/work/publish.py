@@ -9,13 +9,14 @@ from __future__ import annotations
 from typing import Any
 
 from .backend import InvalidInput, InvalidTransition, WorkBackend, WorkBackendError
-from .markers import embed_evidence
+from .markers import CHECK_ID, embed_evidence
 from .models import DEPENDENCY_GATES, EXIT_REQUIREMENTS, Status, WorkItem
 
 _COMMON_KEYS = {"id", "title", "description", "status", "expected_revision"}
 _EPIC_KEYS = _COMMON_KEYS | {"exit_requirements"}
-_SPEC_KEYS = _COMMON_KEYS | {"ref", "depends_on", "dependency_gate"}
-_TEXT_SKIP = {"depends_on", "dependency_gate", "exit_requirements"}
+_SPEC_KEYS = _COMMON_KEYS | {"ref", "depends_on", "dependency_gate", "required_checks", "implementation_verification"}
+_TEXT_SKIP = {"depends_on", "dependency_gate", "exit_requirements", "required_checks", "implementation_verification"}
+_EVIDENCE_KEYS = ("dependency_gate", "exit_requirements", "required_checks", "implementation_verification")
 _PUBLISHABLE = {Status.DRAFT, Status.READY}
 _REOPENABLE = {Status.DRAFT, Status.READY, Status.BLOCKED}
 
@@ -68,6 +69,7 @@ def _validated(doc: Any) -> tuple[dict | None, list[dict], list[str]]:
         if "depends_on" in spec:
             _strings(spec["depends_on"], f"specs[{i}].depends_on")
         _optional_gate(spec, f"specs[{i}]")
+        _optional_verification(spec, f"specs[{i}]")
     if epic is not None:
         _optional_exits(epic, "epic")
     return epic, specs, _strings(doc.get("blocking_questions", []), "blocking_questions")
@@ -97,6 +99,23 @@ def _optional_gate(entry: dict, where: str) -> None:
         raise InvalidInput(f"{where}: dependency_gate must be implementation, validation, or qualification")
 
 
+def _optional_verification(entry: dict, where: str) -> None:
+    has_checks = "required_checks" in entry
+    has_flag = "implementation_verification" in entry
+    if has_checks and has_flag:
+        raise InvalidInput(f"{where}: set required_checks or implementation_verification, not both")
+    if has_checks:
+        values = _strings(entry["required_checks"], f"{where}.required_checks")
+        if not values:
+            raise InvalidInput(f"{where}: required_checks must list at least one check id")
+        if len(values) != len(set(values)):
+            raise InvalidInput(f"{where}: required_checks ids must be unique")
+        if any(CHECK_ID.fullmatch(value) is None for value in values):
+            raise InvalidInput(f"{where}: required_checks must be tokens of letters, digits, '.', '_' or '-'")
+    if has_flag and entry["implementation_verification"] != "not_required":
+        raise InvalidInput(f"{where}: implementation_verification must be not_required")
+
+
 def _optional_exits(entry: dict, where: str) -> None:
     if "exit_requirements" not in entry:
         return
@@ -106,21 +125,32 @@ def _optional_exits(entry: dict, where: str) -> None:
 
 
 def _evidence(entry: dict, fallback: str | None) -> tuple[str | None, dict]:
-    gate = entry.get("dependency_gate")
-    exits = entry.get("exit_requirements")
+    """Return the description source and only the evidence fields this entry sets.
+
+    The caller merges them with the current item and embeds the lines once, so an update that
+    does not mention a field keeps it.
+    """
     metadata: dict = {}
-    if gate:
+    if gate := entry.get("dependency_gate"):
         metadata["dependency_gate"] = gate
-    if exits:
+    if exits := entry.get("exit_requirements"):
         metadata["exit_requirements"] = list(exits)
+    if checks := entry.get("required_checks"):
+        metadata["required_checks"] = list(checks)
+    if flag := entry.get("implementation_verification"):
+        metadata["implementation_verification"] = flag
     source = entry.get("description")
     if source is None:
         source = fallback
-    if source is None and not metadata:
-        return None, metadata
-    if source is None:
-        return None, metadata
-    return embed_evidence(source, gate=gate, exits=exits), metadata
+    return source, metadata
+
+
+def _embed(description: str, metadata: dict) -> str:
+    return embed_evidence(
+        description, gate=metadata.get("dependency_gate"), exits=metadata.get("exit_requirements"),
+        required_checks=metadata.get("required_checks"),
+        implementation_verification=metadata.get("implementation_verification"),
+    )
 
 
 def _is_attachment(entry: dict) -> bool:
@@ -157,14 +187,22 @@ def _report(item: WorkItem, ref: str | None = None) -> dict:
 def _apply(backend: WorkBackend, entry: dict, kind: str, current: WorkItem | None, has_questions: bool,
            parent_id: str | None, dependencies: list[str] | None) -> WorkItem:
     description, metadata = _evidence(entry, None if current is None else current.description)
-    if current is not None and not metadata:
-        metadata = {key: current.metadata[key] for key in ("dependency_gate", "exit_requirements") if key in current.metadata}
+    entry_metadata = dict(metadata)
+    if current is not None:
+        preserved = {key: current.metadata[key] for key in _EVIDENCE_KEYS if key in current.metadata}
+        if "required_checks" in entry:
+            preserved.pop("implementation_verification", None)
+        if "implementation_verification" in entry:
+            preserved.pop("required_checks", None)
+        metadata = {**preserved, **metadata}
+    if description is not None:
+        description = _embed(description, metadata)
     if current is None:
         status = _target_status(entry.get("status") or Status.DRAFT, None, has_questions)
         return backend.create(WorkItem(id="", kind=kind, title=entry["title"], description=description or entry["description"],
                                        status=status, parent_id=parent_id, dependencies=dependencies or [],
                                        metadata=metadata))
-    if _is_attachment(entry) and dependencies is None and parent_id in (None, current.parent_id) and not metadata:
+    if _is_attachment(entry) and dependencies is None and parent_id in (None, current.parent_id) and not entry_metadata:
         return current
     target = _target_status(entry.get("status"), current.status, has_questions)
     merged = WorkItem(id=current.id, kind=kind, title=entry.get("title") or current.title,
