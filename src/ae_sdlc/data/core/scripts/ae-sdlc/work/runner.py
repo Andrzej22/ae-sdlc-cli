@@ -65,14 +65,12 @@ def _evidence_line(evidence: ExpectedEvidence) -> str:
     """Tell the session which implementation evidence this spec will be judged against."""
     if evidence.conflict:
         return "The spec declares required checks and not_required. Do not report COMPLETED."
-    if evidence.not_required:
-        return (
-            "implementation_verification=not_required. "
-            "Report COMPLETED only with no failed, pending, stale, or inconclusive implementation evidence."
-        )
     if evidence.required_checks:
         return f"required_checks={','.join(evidence.required_checks)}. Report each id passed before COMPLETED."
-    return "The spec does not declare required implementation checks. COMPLETED will be refused."
+    return (
+        "implementation_verification=not_required. "
+        "Report COMPLETED only with no failed, pending, stale, or inconclusive implementation evidence."
+    )
 
 
 def render_context(context: ExecutionContext, comment_chars: int) -> str:

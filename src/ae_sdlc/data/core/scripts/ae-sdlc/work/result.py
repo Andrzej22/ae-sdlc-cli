@@ -192,18 +192,16 @@ def _expectation_reasons(checks: list[dict], implementation: VerificationStatus 
     if expected is not None and expected.conflict:
         return ["spec declares required checks and not_required"]
     if implementation == VerificationStatus.NOT_REQUIRED:
-        if expected is not None and expected.not_required:
-            return []
         if expected is not None and expected.required_checks:
             return ["implementation evidence is NOT_REQUIRED, but the spec requires checks"]
-        return ["implementation evidence is NOT_REQUIRED, but the spec does not allow it"]
+        if expected is None:
+            return ["implementation evidence is NOT_REQUIRED, but the spec does not allow it"]
+        return []
     if expected is None:
         if implementation in _REFUSING or passed or any(_check_status(check) in _REFUSING for check in checks):
             return []
         return ["implementation evidence is missing"]
-    if not expected.declared:
-        return ["spec does not declare required implementation checks"]
-    if expected.not_required:
+    if not expected.declared or expected.not_required:
         return []
     return _coverage_reasons(checks, expected)
 

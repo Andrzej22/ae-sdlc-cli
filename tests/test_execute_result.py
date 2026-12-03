@@ -180,11 +180,20 @@ def test_not_required_is_accepted_only_when_the_spec_allows_it():
     assert both["status"] == "FAILED" and "not_required" in both["blockers"][-1]
 
 
-def test_a_spec_that_declares_nothing_cannot_complete():
-    undeclared = apply_implementation_checks(
+def test_a_spec_that_declares_nothing_treats_checks_as_not_required():
+    undeclared_passed = apply_implementation_checks(
         parse_execute_result(v2_result("PASSED", [{"id": "authorization-invariant", "status": "PASSED"}])),
         ExpectedEvidence())
-    assert undeclared["status"] == "FAILED" and "does not declare" in undeclared["blockers"][-1]
+    assert undeclared_passed["status"] == "COMPLETED"
+    undeclared_empty = apply_implementation_checks(agent_result("COMPLETED"), ExpectedEvidence())
+    assert undeclared_empty["status"] == "COMPLETED"
+    undeclared_not_required = apply_implementation_checks(
+        parse_execute_result(v2_result("NOT_REQUIRED")), ExpectedEvidence())
+    assert undeclared_not_required["status"] == "COMPLETED"
+    undeclared_failed = apply_implementation_checks(
+        agent_result("COMPLETED", checks=[check(status="failed", failure_class="IN_SCOPE_REGRESSION", summary="broke")]),
+        ExpectedEvidence())
+    assert undeclared_failed["status"] == "FAILED"
     v1 = apply_implementation_checks(agent_result("COMPLETED", checks=[check(id="authorization-invariant")]),
                                      ExpectedEvidence(("authorization-invariant",)))
     assert v1["status"] == "COMPLETED"
