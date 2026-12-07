@@ -57,8 +57,7 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
 REQUIRED = [".codex/config.toml", ".codex/rules/default.rules"]
 JSON_FILES: list[str] = []
 FORBIDDEN = [
-    ".codex/hooks.json", ".codex/agents/verifier.toml",
-    ".codex/agents/reviewer.toml", ".codex/agents/researcher.toml",
+    ".codex/hooks.json",
 ]
 
 

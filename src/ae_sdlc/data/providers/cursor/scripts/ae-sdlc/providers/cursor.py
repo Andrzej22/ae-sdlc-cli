@@ -93,7 +93,7 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
 
 REQUIRED = [".cursor/cli.json", ".cursor/rules/security.mdc"]
 JSON_FILES = [".cursor/cli.json"]
-FORBIDDEN = [".cursor/hooks.json", ".cursor/hooks", ".cursor/agents", ".cursor/commands"]
+FORBIDDEN = [".cursor/hooks.json", ".cursor/hooks", ".cursor/commands"]
 
 
 def skill_path(name: str) -> str:

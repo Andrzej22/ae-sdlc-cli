@@ -47,7 +47,7 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
 
 REQUIRED = [".agents/rules/security.md", "GEMINI.md"]
 JSON_FILES: list[str] = []
-FORBIDDEN = [".agents/hooks.json", ".agents/agents"]
+FORBIDDEN = [".agents/hooks.json"]
 
 
 def skill_path(name: str) -> str:
