@@ -53,10 +53,20 @@ work-status  = deterministic query, no model
 The check set is bounded by behavior, risk, time, and the remediation budget. A full suite runs only when
 the spec or the project verification policy requires it. Each spec gets its own result and evidence, even
 when related specs share an interactive session. `COMPLETED` means every check id the spec lists in
-`required_checks` was reported passed, or the spec says `implementation_verification: not_required`.
+`required_checks` was reported passed, or no checks are required (including legacy specs with no declaration).
+New specs should explicitly declare required checks or `implementation_verification: not_required`.
 A pending, stale, inconclusive, or missing required check is not complete. Batch validation and
 release qualification stay pending and are not started here.
 For many independent specs, use `run-workflow`, so that each gets a fresh, bounded context.
+
+## Documentation
+
+Start with the [Quickstart](src/ae_sdlc/data/core/docs/ae-sdlc/QUICKSTART.md), then use the
+[Configuration reference](src/ae_sdlc/data/core/docs/ae-sdlc/CONFIGURATION.md) to configure the
+project and the [Workflow guide](src/ae_sdlc/data/core/docs/ae-sdlc/WORKFLOW_GUIDE.md) for unattended
+execution, example profiles and recovery. Read [Security](src/ae_sdlc/data/core/docs/ae-sdlc/SECURITY.md)
+before running agents unattended. See the [documentation index](src/ae_sdlc/data/core/docs/ae-sdlc/README.md)
+for all guides; they are installed under `docs/ae-sdlc/` in your project.
 
 ## Install
 
@@ -88,6 +98,8 @@ Inside the agent, as skills or slash commands (`/name` in Claude Code, Cursor, o
 | --- | --- |
 | `prepare-work` | Turns a request into an epic and specs. Asks blocking questions instead of guessing. |
 | `execute-work` | Implements one or more `READY` specs. |
+| `validate-work` | Runs configured validation checks for a checkpoint or current workspace. |
+| `qualify-work` | Runs configured release qualification checks for a validated checkpoint. |
 | `work-status` | Shows work items, their status and dependencies. |
 | `run-workflow` | Runs a named unattended workflow over `READY` specs. |
 
@@ -114,8 +126,9 @@ DRAFT ──(no blocking questions)──> READY ──> IN_PROGRESS ──> DON
 - `DONE` means implemented in the working tree, not merged. On Linear or Jira with `status_review` set (for example
   to "In Review"), finished work waits in `REVIEW` until a person marks it `DONE`; everywhere else it goes
   straight to `DONE`. Opening the branch or PR is left to a person.
-- A spec runs only when it is `READY` and all its dependencies are `DONE` or in `REVIEW`. An epic is `DONE`
-  only when all its specs are `DONE`.
+- By default a spec runs only when it is `READY` and all its dependencies are `DONE` or in `REVIEW`.
+  Stronger `dependency_gate` settings additionally require current validation or qualification evidence.
+  An epic is `DONE` only when it has specs, all are `DONE`, and its declared `exit_requirements` are met.
 - `workflow` starts one fresh agent per eligible spec, in dependency order, and writes a report to
   `.ae-sdlc-runtime/runs/<run>/report.json`.
 - Nothing is retried automatically. A failed or crashed spec ends `BLOCKED` until you requeue it.
@@ -217,8 +230,9 @@ thrown away.
   for every provider (`work/result.py`, standard library only). It also compares `changed_files` with
   what really changed in the git working tree during the run (`work/worktree.py`). A spec becomes
   `DONE` (or `REVIEW`) only on exit code 0, a valid `COMPLETED` result, the spec's required implementation
-  checks reported passed (or an explicit not-required), a working tree that changed, and no claimed
-  file left unchanged. Anything else ends `BLOCKED`. The runner compares those check ids with the
+  checks reported passed (or no required checks), and, when the Git comparison is available, a changed
+  working tree with no claimed non-ignored file left unchanged. An unavailable comparison is reported
+  as unchecked. Failed acceptance ends `BLOCKED`. The runner compares those check ids with the
   agent's report; it does not re-run the commands. Changes the agent did not list are recorded in the
   run report under `verification`, but do not fail the run
 - `pytest`, with a fake MCP server for backend tests; `uv` / `pipx` for install

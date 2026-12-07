@@ -79,9 +79,11 @@ In Linear, `status_<canonical>` in `[linear]` pins a state by name. A canceled L
 
 ## Comments
 
-Before a spec starts, its newest comments are given to the agent as untrusted data; `[comments]` in the workflow file sets `limit` and `max_chars`. In a headless run the agent gets no tracker credentials in its environment and is told not to call the tracker (unless it runs in a sandbox, it can still read the credentials file, see the README's security model): it returns findings in its result, and the runner posts them only to the spec, its epic or items linked to it, at most 5 per run, with a stable key that prevents duplicates. Dropped findings are listed in the run report. A completed spec receives one summary comment.
+Before a spec starts, its newest comments are given to the agent as untrusted data; `[comments]` in the workflow file sets `limit`, `max_chars` and `max_total_chars` (defaults: 20, 2000 and 12000 respectively). These are recent-comment and character caps, not a model token budget; the spec stays complete. Interactive `work context ID --full-context --comments 40` can expand the selected comments without changing status. See [Context engineering](CONTEXT_ENGINEERING.md). In a headless run the agent gets no tracker credentials in its environment and is told not to call the tracker (unless it runs in a sandbox, it can still read the credentials file, see the README's security model): it returns findings in its result, and the runner posts them only to the spec, its epic or items linked to it, at most 5 per run, with a stable key that prevents duplicates. Dropped findings are listed in the run report. A completed spec receives one summary comment.
 
 ## Headless usage
+
+Follow the [Workflow guide](WORKFLOW_GUIDE.md) and [Security](SECURITY.md) before unattended execution.
 
 ```bash
 export LINEAR_API_KEY=...
