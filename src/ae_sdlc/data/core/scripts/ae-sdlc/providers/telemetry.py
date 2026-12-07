@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 import time
 import uuid
@@ -82,19 +83,26 @@ def observed(provider: str, root):
             run_id = uuid.uuid4().hex
             rc = None
             status = None
+            refs: list[str] = []
+            if skill == "execute-work" and all(re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*-\d+", ref)
+                                               for ref in args.split()):
+                refs = args.split()
             try:
                 rc, result = run(skill, args, tail, schema, model, background)
                 if isinstance(result, dict):
                     candidate = result.get("status")
-                    if isinstance(candidate, str) and candidate in {"COMPLETED", "PARTIAL", "BLOCKED", "FAILED", "NEEDS_INPUT"}:
+                    if isinstance(candidate, str) and candidate in {"READY", "COMPLETED", "PARTIAL", "BLOCKED", "FAILED", "NEEDS_INPUT"}:
                         status = candidate
+                    if skill == "prepare-work" and isinstance(result.get("ready_specs"), list):
+                        refs = [ref for ref in result["ready_specs"] if isinstance(ref, str)
+                                and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*-\d+", ref)]
                 return rc, result
             finally:
                 record = {
                     "schema_version": 1, "run_id": run_id, "started_at": stamp,
                     "provider": provider, "skill": skill, "requested_model": model,
                     "background": background, "duration_ms": round((time.monotonic() - start) * 1000),
-                    "exit_code": rc, "reported_status": status,
+                    "exit_code": rc, "reported_status": status, "work_refs": refs,
                     "args_chars": len(args), "tail_chars": len(tail),
                     "usage_source": None, "input_tokens": None, "cached_input_tokens": None,
                     "cache_creation_input_tokens": None, "uncached_input_tokens": None,

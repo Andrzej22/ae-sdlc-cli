@@ -14,7 +14,7 @@ Scheduler
       └─ one checkpoint per batch, then the stages the workflow file schedules
 ```
 
-The implementation path is still one coding session per spec. Scoped implementation checks are part of that session. The session does not start batch validation, release qualification, or another agent. After each batch, the workflow writes a checkpoint. `.ae-sdlc/workflows/<name>.toml` decides whether that checkpoint is validated immediately and whether qualification runs at each batch, only at the end, or only when someone runs `qualify-work`. The commands themselves stay in `.ae-sdlc/verification.toml`. Those checks are a deterministic step, not a second agent. The workflow does not remediate them. A later run resumes a pending stage instead of repeating a finished spec. A failed checkpoint on the same tree stops the next run. `validate-work --remediate` and `qualify-work --remediate` are the explicit, bounded path. See [VERIFICATION_POLICY.md](VERIFICATION_POLICY.md).
+The implementation path is still one coding session per spec. Scoped implementation checks are part of that session. The primary session owns the spec and does not start batch validation, release qualification, or another top-level agent. Native bounded read-only delegation is optional; it is not an AE-SDLC workflow stage. After each batch, the workflow writes a checkpoint. `.ae-sdlc/workflows/<name>.toml` decides whether that checkpoint is validated immediately and whether qualification runs at each batch, only at the end, or only when someone runs `qualify-work`. The commands themselves stay in `.ae-sdlc/verification.toml`. Those checks are a deterministic step, not a second agent. The workflow does not remediate them. A later run resumes a pending stage instead of repeating a finished spec. A failed checkpoint on the same tree stops the next run. `validate-work --remediate` and `qualify-work --remediate` are the explicit, bounded path. See [VERIFICATION_POLICY.md](VERIFICATION_POLICY.md).
 
 ## Why
 
@@ -26,7 +26,9 @@ Product decomposition and implementation execution are separate concerns. An epi
 
 Harness-specific tool calls inside `execute-work` should normally be one `ae-sdlc work start` and one `ae-sdlc work finish` per spec.
 
-The model may use ordinary repository read/search/edit commands needed to implement the feature, but it should not call any other harness script.
+The model may use ordinary repository read/search/edit commands and optional bounded native delegation, but it should not call any other harness script.
+
+See [CONTEXT_ENGINEERING.md](CONTEXT_ENGINEERING.md) for readiness, progressive disclosure, skeletons and context handoff.
 
 ## Unattended runs
 

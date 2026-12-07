@@ -22,8 +22,8 @@ Status: early (`0.2.0`), single maintainer, not published to PyPI.
 
 - It does not provide a model or run agents itself. It calls the agent CLIs you already have installed
   and are logged into.
-- It is not an orchestration framework. Each spec runs in one fresh agent process. There is no
-  multi-agent loop, review phase or automatic retry.
+- It is not an orchestration framework. Each spec runs in one fresh agent process. There is no harness-managed
+  multi-agent loop, review phase or automatic retry. Native provider delegation is optional.
 - It does not merge or open pull requests. The code ends up in your working tree.
 
 ## Thin by design
@@ -154,8 +154,11 @@ docs/product/               epic and spec templates (and specs, on the local bac
 docs/project-memory/        constraints, glossary, decisions, lessons shared across sessions
 ```
 
-The `prepare-work` skill also uses two bundled design skills: `pragmatic-architect` fills the spec's
-"Design & Boundaries" section, and `ai-engineering-mentor` fills "AI Design" for LLM-related work.
+`prepare-work` resolves material ambiguity and records a compact Implementation Context. It selects
+`pragmatic-architect` for material design decisions and `ai-engineering-mentor` for AI design.
+New or changed structural contracts can use a skeleton-first implementation within the same session.
+See [Context Engineering](src/ae_sdlc/data/core/docs/ae-sdlc/CONTEXT_ENGINEERING.md) for readiness,
+Golden References, optional native delegation, context limits, telemetry and the upgrade procedure.
 
 ## Security model
 
