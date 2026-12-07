@@ -463,7 +463,7 @@ def test_skills_use_the_shared_commands_and_no_markdown_bookkeeping(everything):
         text = (everything / rel).read_text(encoding="utf-8")
         assert "ae-sdlc work start <ID>" in text and "ae-sdlc work finish <ID>" in text
         assert "status: DONE\n" not in text
-        assert "**do not spawn**" in text  # the narrow exception lifts nothing else
+        assert "Native delegation" in text and "**do not spawn** recursively" in text
     for rel in SKILLS["prepare-work"]:
         text = (everything / rel).read_text(encoding="utf-8")
         assert "ae-sdlc work publish --json-file" in text

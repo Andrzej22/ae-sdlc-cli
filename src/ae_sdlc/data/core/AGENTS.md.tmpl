@@ -21,7 +21,7 @@ Do not automatically run the SDLC for ordinary prompts. Use these workflows when
 
 Keep the implementation hot path close to a bare agent session.
 
-Apart from the `ae-sdlc work` commands, `execute-work` must not automatically invoke helper scripts, subagents, separate quality-gate or review phases, batch validation, release qualification, or durable planning artifacts. Scoped implementation checks required by the spec are part of the same session. `validate-work` and `qualify-work` are separate explicit commands. They run the checks in `.ae-sdlc/verification.toml` and do not implement the product. A workflow may run those commands after its specs. It does not run them inside an implementation session.
+Apart from the `ae-sdlc work` commands, `execute-work` must not automatically invoke helper scripts, mandatory subagent passes, separate quality-gate or review phases, batch validation, release qualification, or durable planning artifacts. Scoped implementation checks required by the spec are part of the same session. `validate-work` and `qualify-work` are separate explicit commands. They run the checks in `.ae-sdlc/verification.toml` and do not implement the product. A workflow may run those commands after its specs. It does not run them inside an implementation session.
 
 The harness exists primarily to:
 
@@ -62,7 +62,9 @@ A spec is the default executable unit. Do not create stories/tasks merely to mak
 ## Implementation Rules
 
 - Do not implement `DRAFT` or `BLOCKED` work by inventing product behavior.
-- Inspect only the relevant code before editing.
+- Start from the spec's Implementation Context; verify source and expand only for a concrete gap.
+- Native provider delegation is optional for bounded read-only research or analysis; no recursive delegation or lifecycle changes. Respect project permissions.
+- Reuse existing contracts and Golden References. Establish changed structural contracts before behavior when needed.
 - Prefer existing repository patterns over new abstractions.
 - Keep unrelated refactors out.
 - Do not silently weaken requirements or tests.
