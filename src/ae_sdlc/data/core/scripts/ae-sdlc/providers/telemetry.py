@@ -86,7 +86,7 @@ def observed(provider: str, root):
                 rc, result = run(skill, args, tail, schema, model, background)
                 if isinstance(result, dict):
                     candidate = result.get("status")
-                    if candidate in {"COMPLETED", "PARTIAL", "BLOCKED", "FAILED", "NEEDS_INPUT"}:
+                    if isinstance(candidate, str) and candidate in {"COMPLETED", "PARTIAL", "BLOCKED", "FAILED", "NEEDS_INPUT"}:
                         status = candidate
                 return rc, result
             finally:
