@@ -8,7 +8,7 @@ must provide a real isolation boundary, restrict credentials and review generate
 
 | Provider | Bundled headless behavior | Where to tighten |
 | --- | --- | --- |
-| Claude Code | acceptEdits, Bash allowed; web tools denied in unattended adapter invocation | .claude/settings.json, scripts/ae-sdlc/providers/claude.py |
+| Claude Code | acceptEdits, Bash allowed; web tools denied in the headless adapter invocation | .claude/settings.json, scripts/ae-sdlc/providers/claude.py |
 | Codex | project-edit permission profile, workspace writes and network enabled | .codex/config.toml, .codex/rules/, provider adapter |
 | Cursor | force/trust, provider sandbox disabled | .cursor/cli.json, .cursor/sandbox.json, provider adapter |
 | OpenCode | auto approvals; background permission overlay with deny rules | opencode.json, provider adapter |

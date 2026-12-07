@@ -20,7 +20,7 @@ The implementation path is still one coding session per spec. Scoped implementat
 
 The harness should improve specification, persistence, and unattended scheduling without multiplying token cost through repeated model/tool loops.
 
-Product decomposition and implementation execution are separate concerns. A spec is the default executable unit. Prepare a standalone spec for one coherent change; use an epic for genuinely separable work (the preparation/publish contract expects at least two specs for a new epic). Existing local artifacts may still contain a single-spec epic.
+Product decomposition and implementation execution are separate concerns. A spec is the default executable unit. Prepare a standalone spec for one coherent change; use an epic for genuinely separable work (the preparation skill asks for at least two specs for a new epic). Existing local artifacts may still contain a single-spec epic.
 
 ## Runtime budget principle
 
@@ -42,7 +42,7 @@ Run one workflow runner per project. `ae-sdlc workflow` holds a lock under `.ae-
 | `BLOCKED`, `NEEDS_INPUT` | `BLOCKED`, reason from the agent | `blocked` |
 | `FAILED`, `PARTIAL`, agent crash, no result | `BLOCKED`, reason starts with `Execution failed:` | `failed` |
 
-A `COMPLETED` result whose implementation evidence is failed, inconclusive, pending, stale, or missing a check the spec requires is recorded as `FAILED` before that table applies. A spec with no required checks is accepted without implementation evidence, including legacy specs with no declaration. Prefer an explicit `implementation_verification: not_required` for new specs that need no checks. A conflicting declaration or failed/pending/stale/inconclusive evidence is not accepted. The report keeps the check list. The checks are the agent's report, not a trace of its shell. `pending_stages` records batch validation or release qualification still owed. An enabled stage that does not pass makes the workflow exit 1 without changing the spec status that the implementation result earned. A disabled stage is not a pass. When a completed spec still lists it, the report includes `verification_owed`. `DONE` means the implementation is complete. It does not mean the checkpoint is release-qualified.
+A `COMPLETED` result whose implementation evidence is failed, inconclusive, pending, stale, or missing a check the spec requires is recorded as `FAILED` before that table applies. A spec with no required checks is accepted without implementation evidence, including legacy specs with no declaration. Prefer an explicit `implementation_verification: not_required` for new specs that need no checks. A conflicting declaration or failed/pending/stale/inconclusive evidence is not accepted. The report keeps the check list. The checks are the agent's report, not a trace of its shell. `pending_stages` records batch validation or release qualification still owed. A failed stage, or missing/unsuccessful qualification when scheduled as required, makes the workflow exit 1 without changing the spec status that the implementation result earned. Optional qualification can remain pending. A disabled stage is not a pass. When a completed spec still lists it, the report includes `verification_owed`. `DONE` means the implementation is complete. It does not mean the checkpoint is release-qualified.
 
 The remediation count for a spec or a checkpoint lives under `.ae-sdlc-runtime/remediation/`. Another workflow run does not clear it, and neither does `work recover --requeue`.
 

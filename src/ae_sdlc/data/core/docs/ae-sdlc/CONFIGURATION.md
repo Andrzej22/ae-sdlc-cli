@@ -21,7 +21,8 @@ commands; adapt them to the real repository.
 
 Do not add arbitrary keys and assume they are enforced. In particular, work.context
 and work.execution tables are not read. The install validator checks structure and
-TOML syntax; it is not a complete semantic validation or security audit.
+TOML syntax; it is not a complete semantic validation or security audit. Check the
+actual provider flags and command output before unattended use.
 
 ## Providers and model
 
