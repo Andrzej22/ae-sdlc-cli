@@ -18,13 +18,46 @@ Load by reading the skill's SKILL.md (or invoking it). Use them as knowledge sou
 no mentoring, quizzing, or mock-interview behavior. Any question they
 surface goes through the blocking-question rule (step 3).
 
-- `pragmatic-architect` — always, after a bounded look at the code that the
-  feature will touch. Output → spec "Design & Boundaries".
+- `pragmatic-architect` — only for material design, boundary or contract decisions.
+  Reuse project patterns for routine changes. Output → spec "Design & Boundaries".
 - `ai-engineering-mentor` — only if the work touches LLM calls, agents, RAG,
   embeddings, evals, guardrails, or AI streaming UI. Output → spec "AI Design".
 
 Precedence: this skill's rules (minimal artifacts, no story/task hierarchy,
 no application code) override anything the supporting skills suggest.
+
+## Implementation-ready contract
+
+Resolve material ambiguity before broad discovery. Separate confirmed requirements from assumptions,
+identify non-goals, affected contracts and invariants. Ask only blocking questions; leave
+conventional implementation choices to execution.
+
+Choose the smallest preparation depth that resolves actual uncertainty:
+
+- Lightweight: local change within a known pattern; identify relevant source and tests.
+- Standard: feature within existing boundaries; establish contracts, reference patterns and evidence.
+- Deep: new or changed structural contracts, cross-module changes, security, AI or migrations;
+  resolve material design trade-offs, dependencies and failure modes before READY.
+
+Use relevant module context and Golden References from project memory, verifying against current
+source. Record bounded discovery in the spec's Implementation Context: repository-relative paths,
+symbols, why they matter, tests, module rules/ADRs, and revision or working-tree caveat if known.
+Prefer pointers over copied source. Never invent paths; record gaps explicitly.
+
+For new or materially changed contracts, define a compact skeleton in the spec: typed signatures,
+ownership, inputs/outputs, errors, invariants and integration boundaries as applicable. Reuse
+existing contracts otherwise. Do not write application code or create speculative interfaces.
+
+Before publishing READY, confirm the observable outcome, material product/design decisions,
+scope, relevant invariants, bounded starting point and verifiable acceptance criteria. No unresolved
+material decision is delegated to execution. Keep DRAFT if one remains. Handle missing verification
+capability according to the existing policy. Omit irrelevant empty sections, not substantive rules.
+Do not introduce another readiness agent or artifact.
+
+Native provider subagents are optional for bounded, independent read-only discovery or analysis.
+Give each a precise question and ask for paths/symbols, evidence and uncertainty. No recursive
+delegation, edits or lifecycle changes; the primary agent owns the spec and verifies critical findings.
+Respect provider and project permissions. Prefer direct discovery for small tasks.
 
 ## Procedure
 
