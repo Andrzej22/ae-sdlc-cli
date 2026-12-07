@@ -502,6 +502,11 @@ def test_project_native_extensions_do_not_break_thin_validation(everything):
         path = everything / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("example native configuration")
+    settings = everything / ".claude/settings.json"
+    config = json.loads(settings.read_text())
+    config["hooks"] = {"PostToolUse": []}
+    config["permissions"]["deny"] = ["Read(**/.env)"]
+    settings.write_text(json.dumps(config))
     proc = subprocess.run([sys.executable, "-I", str(everything / "ae-sdlc"), "validate"], cwd=everything,
                           capture_output=True, text=True)
     assert proc.returncode == 0, proc.stdout

@@ -101,7 +101,9 @@ AE_SDLC_SANDBOX=1 ae-sdlc --provider claude workflow nightly SPEC-002 --max-spec
 ```
 
 Use an actual READY spec (or an epic ID) instead of SPEC-002. The environment
-variable declares isolation; it does not create it. See [Security](SECURITY.md).
+variable declares isolation; it does not create it. Without a declaration the runner
+warns and continues by default. Set AE_SDLC_REQUIRE_SANDBOX=1 to opt into refusal.
+See [Security](SECURITY.md).
 Review the printed run_report path, checkpoint evidence and Git diff.
 The runner does not schedule itself, commit, push or open PRs.
 

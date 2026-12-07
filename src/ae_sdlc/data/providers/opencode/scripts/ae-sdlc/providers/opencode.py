@@ -11,6 +11,7 @@ from .telemetry import observed
 NAME = "opencode"
 LABEL = "opencode"
 
+
 def check_cli() -> None:
     if shutil.which("opencode") is None:
         raise SystemExit("opencode CLI not found on PATH")
