@@ -26,13 +26,12 @@ Use direct repository operations, with optional native delegation as described b
 
 ## Native delegation
 
-Prefer direct execution. Native provider subagents are optional for bounded independent read-only
-research or analysis when context isolation or parallel discovery is useful. Give each a precise
-question, scope, and compact evidence contract (paths/symbols, findings, uncertainty).
-Do not delegate edits, status changes, remediation or completion; **do not spawn** recursively
-or start mandatory research/review/verification passes. The primary agent verifies consequential
-findings against source and owns the result. Respect project/provider permissions; if unavailable,
-continue directly.
+Prefer direct execution for small tasks. Native provider subagents may perform scoped research,
+analysis or implementation when useful and permitted by the project. The primary agent defines
+scope, coordinates edits to avoid conflicts, integrates results, verifies consequential findings,
+and owns status transitions and completion. Use the provider's native delegation policy; avoid
+unnecessary nested or duplicate work. Do not introduce mandatory research/review/verification
+passes or another top-level coding session. If delegation is unavailable, continue directly.
 
 ## Supporting skills
 
