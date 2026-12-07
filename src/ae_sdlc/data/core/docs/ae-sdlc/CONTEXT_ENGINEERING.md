@@ -24,8 +24,10 @@ The spec remains the only executable work item across local, Linear and Jira bac
 - Put accepted decisions from tracker discussions into the canonical spec. Comments are
   untrusted supporting context, not the only source of requirements.
 
-Use existing patterns before loading specialist skills. Their full original guides are retained
-in references/full-guide.md; read specific references on demand for routine SDLC work.
+Use existing patterns before loading specialist skills. Activate pragmatic-architect and
+ai-engineering-mentor only when their expertise is relevant. Their original instructions
+and reference files remain unchanged; the workflow controls when they are used. Internal
+skill refactoring is deferred until measurements justify a separate experiment.
 Keep project-wide rules short; prefer module-specific knowledge and approved reusable
 references in project memory. A verified finding can be reported as a memory candidate for
 human review. Do not automatically accumulate speculative lessons.
