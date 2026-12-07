@@ -21,13 +21,9 @@ def check_cli() -> None:
 def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
         background: bool = False) -> tuple[int, dict | None]:
     """One fresh headless Antigravity CLI run; returns (exit code, structured result)."""
-    # SECURITY: deliberately permissive defaults - adjust for your environment.
-    # The project ships without execution restrictions on purpose: the agent runs as your
-    # user, can run arbitrary shell commands and can read any file you can (including the
-    # tracker credentials file). Unattended runs refuse to start outside a declared
-    # sandbox (see "Security model" in the project README).
-    # Here: --dangerously-skip-permissions disables every approval prompt. Replace it with
-    # an allowlist / restricted --mode if you run this outside a container.
+    # SECURITY: permissive headless defaults; the project owns permissions.
+    # Remove --dangerously-skip-permissions and configure a stricter provider
+    # mode if desired. Use a real isolation boundary for unattended work.
     cmd = [
         "agy", "-p", f"/{skill} {args}\n\n{tail}",
         "--output-format", "json",
@@ -47,9 +43,8 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
     return proc.returncode, envelope.get("structured_output")
 
 
-REQUIRED = [".agents/rules/security.md", "GEMINI.md"]
+REQUIRED = ["GEMINI.md"]
 JSON_FILES: list[str] = []
-FORBIDDEN = [".agents/hooks.json"]
 
 
 def skill_path(name: str) -> str:

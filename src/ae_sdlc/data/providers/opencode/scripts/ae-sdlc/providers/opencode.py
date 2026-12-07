@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,38 +10,6 @@ from .telemetry import observed
 
 NAME = "opencode"
 LABEL = "opencode"
-
-_SECRETS = {
-    ".env": "deny",
-    "**/.env": "deny",
-    "**/.env.local": "deny",
-    "**/.env.production": "deny",
-    "**/.env.staging": "deny",
-    "**/credentials.json": "deny",
-    "**/service-account.json": "deny",
-}
-
-# SECURITY: deliberately permissive (allow-all bash + denylist) - adjust for your environment.
-# Matches the interactive opencode.json permission rules, but in background
-# mode destructive commands become hard denials and web tools are off.
-RUNNER_PERMISSION = {
-    "read": dict(_SECRETS),
-    "edit": dict(_SECRETS),
-    "bash": {
-        "*": "allow",
-        "git push*": "deny",
-        "terraform apply*": "deny",
-        "terraform destroy*": "deny",
-        "terraform import*": "deny",
-        "kubectl apply*": "deny",
-        "kubectl delete*": "deny",
-        "kubectl replace*": "deny",
-        "kubectl patch*": "deny",
-    },
-    "webfetch": "deny",
-    "websearch": "deny",
-}
-
 
 def check_cli() -> None:
     if shutil.which("opencode") is None:
@@ -80,34 +47,22 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
     """One fresh headless opencode run of the `skill` command; returns (exit code, structured result)."""
     check_cli()
     prompt = f"{args}\n\n{tail}\n\nOutput schema:\n{schema.read_text(encoding='utf-8')}"
-    # SECURITY: deliberately permissive defaults - adjust for your environment.
-    # The project ships without execution restrictions on purpose: the agent runs as your
-    # user, can run arbitrary shell commands and can read any file you can (including the
-    # tracker credentials file). Unattended runs refuse to start outside a declared
-    # sandbox (see "Security model" in the project README).
-    # Here: --auto approves tool calls; RUNNER_PERMISSION allows any bash command except a
-    # short denylist. A denylist is not a boundary - switch "*" to "ask"/"deny" and allowlist.
+    # SECURITY: permissive headless defaults; the project owns permissions.
+    # Configure opencode.json (and the --auto flag here) for stricter execution.
+    # Do not overwrite project permissions in background mode.
     cmd = ["opencode", "run", "--command", skill, prompt, "--format", "json", "--auto"]
     if model:
         cmd += ["--model", model]
-    env = None
-    if background:
-        env = os.environ.copy()
-        env["OPENCODE_PERMISSION"] = json.dumps(RUNNER_PERMISSION)
     proc = subprocess.run(cmd, cwd=ROOT, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
+                          stdout=subprocess.PIPE, text=True)
     result = extract_structured(proc.stdout)
     if result is None and proc.returncode != 0:
         return proc.returncode, None
     return proc.returncode, result
 
 
-REQUIRED = ["opencode.json"]
+REQUIRED: list[str] = []
 JSON_FILES = ["opencode.json"]
-FORBIDDEN = [
-    ".opencode/plugin",
-    ".opencode/plugins", ".opencode/skill",
-]
 
 
 def skill_path(name: str) -> str:
@@ -119,15 +74,3 @@ def extra_checks(R: Path, errors: list[str], warnings: list[str]) -> None:
         p = R / skill_path(name)
         if p.exists() and "$ARGUMENTS" not in p.read_text(encoding="utf-8"):
             errors.append(f"command does not pass through $ARGUMENTS: {name}")
-    oc = R / "opencode.json"
-    if oc.exists():
-        try:
-            cfg = json.loads(oc.read_text(encoding="utf-8"))
-            if "permission" not in cfg:
-                errors.append("thin-runtime required: 'permission' missing from opencode.json")
-            else:
-                perm = cfg["permission"]
-                if "**/.env" not in str(perm.get("read", {})) + str(perm.get("edit", {})):
-                    warnings.append("opencode.json should deny read/edit of .env and credential files")
-        except Exception:
-            pass

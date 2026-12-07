@@ -1,24 +1,10 @@
 ---
-description: Deny secrets access and require confirmation for remote/destructive mutations
+description: Project-owned security and permissions
 alwaysApply: true
 ---
 
-# Security and Safety Rules
+# Project-owned permissions
 
-Never read, write, or modify secrets or environment configuration files:
-
-- `.env`
-- `**/.env`
-- `**/.env.local`
-- `**/.env.production`
-- `**/.env.staging`
-- `**/credentials.json`
-- `**/service-account.json`
-
-Do not automatically run destructive or remote infrastructure mutations without explicit confirmation:
-
-- `git push`
-- `terraform apply`, `terraform destroy`, `terraform import`
-- `kubectl apply`, `kubectl delete`, `kubectl replace`, `kubectl patch`
-
-In unattended/headless runs, treat those mutations as refused rather than inventing approval.
+Follow the project's security policy and the user's authorization. AE-SDLC does
+not impose a tool or command denylist. Owners may add stricter native permissions,
+sandbox settings or rules. See docs/ae-sdlc/SECURITY.md.
