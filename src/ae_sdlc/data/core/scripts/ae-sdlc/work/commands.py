@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, ContextManager, NoReturn
 
 from .backend import InvalidInput, WorkBackendError
+from .context import bound_comments
 from .models import WorkItem
 from .pending import runner_lock
 from .publish import publish
@@ -65,10 +66,12 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("context", help="print what implementing a spec needs, changing nothing")
     p.add_argument("id")
     p.add_argument("--comments", type=int, default=DEFAULT_COMMENT_LIMIT)
+    p.add_argument("--full-context", action="store_true", help="include full epic and unabridged selected comments")
 
     p = sub.add_parser("start", help="validate a READY spec, mark it IN_PROGRESS, print its context")
     p.add_argument("id")
     p.add_argument("--comments", type=int, default=DEFAULT_COMMENT_LIMIT)
+    p.add_argument("--full-context", action="store_true", help="include full epic and unabridged selected comments")
 
     p = sub.add_parser("finish", help="apply an execution result to a started spec")
     p.add_argument("id")
@@ -93,13 +96,15 @@ def _summary(item: WorkItem) -> dict:
     return {key: getattr(item, key) for key in _SUMMARY_FIELDS}
 
 
-def _context(context: Any) -> dict:
+def _context(context: Any, full: bool = False) -> dict:
+    comments, omitted, clipped = (context.comments, 0, 0) if full else bound_comments(context.comments)
     return {
         "item": asdict(context.item),
-        "epic": asdict(context.parent) if context.parent else None,
+        "epic": (asdict(context.parent) if full else _summary(context.parent)) if context.parent else None,
         "dependencies": [_summary(d) for d in context.dependencies],
         "related": [_summary(r) for r in context.related],
-        "comments": [asdict(c) for c in context.comments],
+        "comments": [asdict(c) for c in comments],
+        "context_limits": {"full_context": full, "comments_omitted": omitted, "comments_clipped": clipped},
     }
 
 
@@ -120,7 +125,7 @@ def _publish(service: WorkService, _: argparse.Namespace, data: Any) -> dict:
 
 
 def _show_context(service: WorkService, args: argparse.Namespace, _: Any) -> dict:
-    return _context(service.prepare_execution_context(args.id, args.comments))
+    return _context(service.prepare_execution_context(args.id, args.comments), args.full_context)
 
 
 def _start(service: WorkService, args: argparse.Namespace, _: Any) -> dict:
@@ -130,7 +135,7 @@ def _start(service: WorkService, args: argparse.Namespace, _: Any) -> dict:
         "max_remediation_rounds": DEFAULT_IMPLEMENTATION_ROUNDS,
         "max_live_remediation_rounds": DEFAULT_LIVE_ROUNDS,
     }
-    return {**_context(context), "resumed": resumed, "remediation": budget}
+    return {**_context(context, args.full_context), "resumed": resumed, "remediation": budget}
 
 
 def _finish(service: WorkService, args: argparse.Namespace, data: Any) -> dict:

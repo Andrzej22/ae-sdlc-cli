@@ -24,3 +24,5 @@ max_attempts = 0
 [comments]
 limit = 20
 max_chars = 2000
+# Aggregate comment-body character budget; never truncate the authoritative spec.
+max_total_chars = 12000

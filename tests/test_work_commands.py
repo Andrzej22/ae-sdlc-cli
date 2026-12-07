@@ -130,6 +130,8 @@ def test_start_returns_context_and_marks_in_progress(project):
     assert rc == 0 and out["resumed"] is False
     assert out["item"]["status"] == "IN_PROGRESS" and out["item"]["revision"]
     assert out["epic"]["id"] == "EPIC-001"
+    assert "description" not in out["epic"]
+    assert "description" in work(project, "context", "SPEC-001", "--full-context")[1]["epic"]
     assert [(d["id"], d["status"]) for d in out["dependencies"]] == [("SPEC-000", "DONE")]
     assert out["comments"] == [] and out["related"] == []
     assert status_of(project, "SPEC-001") == "IN_PROGRESS"
