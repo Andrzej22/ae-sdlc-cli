@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from . import ROOT
+from .telemetry import observed, capture_codex_event
 
 NAME = "codex"
 LABEL = "Codex"
@@ -18,6 +19,7 @@ def check_cli() -> None:
         raise SystemExit("codex CLI not found on PATH")
 
 
+@observed(NAME, lambda: ROOT)
 def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
         background: bool = False) -> tuple[int, dict | None]:
     """One fresh, ephemeral `codex exec`; returns (exit code, structured result)."""
@@ -35,7 +37,7 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
     # Here: the "project-edit" profile allows writes in the repo and opens the network
     # (see .codex/config.toml). Tighten the profile or the rules in .codex/rules/.
     cmd = [
-        "codex", "exec", "--ephemeral",
+        "codex", "exec", "--ephemeral", "--json",
         "--config", 'default_permissions="project-edit"',
         "--output-schema", str(schema),
         "-o", name,
@@ -43,7 +45,13 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
     if model:
         cmd += ["--model", model]
     cmd.append(f"${skill} {args}\n\n{tail}")
-    rc = subprocess.run(cmd, cwd=ROOT).returncode
+    # Stream event lines without retaining a potentially large transcript; the final
+    # structured result still comes exclusively from the output-schema file.
+    with subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, text=True) as proc:
+        if proc.stdout is not None:
+            for line in proc.stdout:
+                capture_codex_event(line)
+        rc = proc.wait()
     result = None
     if out.exists():
         try:
@@ -57,8 +65,7 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
 REQUIRED = [".codex/config.toml", ".codex/rules/default.rules"]
 JSON_FILES: list[str] = []
 FORBIDDEN = [
-    ".codex/hooks.json", ".codex/agents/verifier.toml",
-    ".codex/agents/reviewer.toml", ".codex/agents/researcher.toml",
+    ".codex/hooks.json",
 ]
 
 

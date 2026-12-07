@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from . import ROOT
+from .telemetry import observed, capture_claude
 
 NAME = "claude"
 LABEL = "Claude Code"
@@ -17,6 +18,7 @@ def check_cli() -> None:
         raise SystemExit("claude CLI not found on PATH")
 
 
+@observed(NAME, lambda: ROOT)
 def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
         background: bool = False) -> tuple[int, dict | None]:
     """One fresh, non-persisted headless Claude Code run; returns (exit code, structured result)."""
@@ -31,7 +33,7 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
         "claude", "-p", "--no-session-persistence",
         "--permission-mode", "acceptEdits",
         "--allowedTools", "Bash",
-        "--disallowedTools", "Agent", "WebFetch", "WebSearch",
+        "--disallowedTools", "WebFetch", "WebSearch",
         "--output-format", "json",
         "--json-schema", schema.read_text(encoding="utf-8"),
     ]
@@ -43,6 +45,9 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
         envelope = json.loads(proc.stdout)
     except Exception:
         return proc.returncode, None
+    capture_claude(envelope)
+    if not isinstance(envelope, dict):
+        return proc.returncode, None
     if envelope.get("is_error"):
         return proc.returncode or 1, None
     return proc.returncode, envelope.get("structured_output")
@@ -50,7 +55,7 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
 
 REQUIRED = ["CLAUDE.md", ".claude/settings.json"]
 JSON_FILES = [".claude/settings.json"]
-FORBIDDEN = [".claude/hooks", ".claude/agents", ".claude/commands"]
+FORBIDDEN = [".claude/hooks", ".claude/commands"]
 
 
 def skill_path(name: str) -> str:

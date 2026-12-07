@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from . import ROOT
+from .telemetry import observed
 
 NAME = "agy"
 LABEL = "Antigravity"
@@ -16,6 +17,7 @@ def check_cli() -> None:
         raise SystemExit("agy CLI not found on PATH")
 
 
+@observed(NAME, lambda: ROOT)
 def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
         background: bool = False) -> tuple[int, dict | None]:
     """One fresh headless Antigravity CLI run; returns (exit code, structured result)."""
@@ -47,7 +49,7 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
 
 REQUIRED = [".agents/rules/security.md", "GEMINI.md"]
 JSON_FILES: list[str] = []
-FORBIDDEN = [".agents/hooks.json", ".agents/agents"]
+FORBIDDEN = [".agents/hooks.json"]
 
 
 def skill_path(name: str) -> str:

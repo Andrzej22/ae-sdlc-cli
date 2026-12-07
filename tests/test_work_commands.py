@@ -130,6 +130,8 @@ def test_start_returns_context_and_marks_in_progress(project):
     assert rc == 0 and out["resumed"] is False
     assert out["item"]["status"] == "IN_PROGRESS" and out["item"]["revision"]
     assert out["epic"]["id"] == "EPIC-001"
+    assert "description" not in out["epic"]
+    assert "description" in work(project, "context", "SPEC-001", "--full-context")[1]["epic"]
     assert [(d["id"], d["status"]) for d in out["dependencies"]] == [("SPEC-000", "DONE")]
     assert out["comments"] == [] and out["related"] == []
     assert status_of(project, "SPEC-001") == "IN_PROGRESS"
@@ -463,7 +465,7 @@ def test_skills_use_the_shared_commands_and_no_markdown_bookkeeping(everything):
         text = (everything / rel).read_text(encoding="utf-8")
         assert "ae-sdlc work start <ID>" in text and "ae-sdlc work finish <ID>" in text
         assert "status: DONE\n" not in text
-        assert "**do not spawn**" in text  # the narrow exception lifts nothing else
+        assert "Native delegation" in text and "**do not spawn** recursively" in text
     for rel in SKILLS["prepare-work"]:
         text = (everything / rel).read_text(encoding="utf-8")
         assert "ae-sdlc work publish --json-file" in text
@@ -488,6 +490,18 @@ def test_sandboxes_do_not_restrict_network_hosts(everything):
     assert "Shell(ae-sdlc work:*)" in cursor["permissions"]["allow"]
     assert not {"WebFetch(*)", "WebSearch(*)"} & set(cursor["permissions"]["deny"])
     assert json.loads((everything / ".cursor/sandbox.json").read_text()) == {"networkPolicy": {"default": "allow"}}
+
+
+def test_native_agent_definitions_do_not_break_thin_validation(everything):
+    paths = [".claude/agents/explore.md", ".codex/agents/researcher.toml",
+             ".cursor/agents/explore.md", ".opencode/agents/explore.md", ".agents/agents/explore.md"]
+    for rel in paths:
+        path = everything / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("example native configuration")
+    proc = subprocess.run([sys.executable, "-I", str(everything / "ae-sdlc"), "validate"], cwd=everything,
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stdout
 
 
 def test_generated_project_validates(everything):

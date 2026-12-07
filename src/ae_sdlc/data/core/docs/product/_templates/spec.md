@@ -54,6 +54,20 @@ dependency_gate: implementation
 
 Client needs checked: CRUD completeness, access management, `my_role`/`permissions`, list filtering/pagination, error codes. Deferred endpoints: <list or none>.
 
+## Implementation Context
+<!-- Keep compact; omit inapplicable fields. References are navigation hints, not an exhaustive change list. -->
+- Preparation depth: <lightweight | standard | deep>
+- Discovery revision: <git revision / working-tree caveat / unknown>
+- Affected modules and entrypoints: <path, symbol, reason>
+- Golden references: <path/symbol and pattern to reuse>
+- Relevant tests and contracts: <paths/symbols>
+- Applicable module rules / ADRs / specialist references: <links if relevant>
+- Known discovery gaps: <non-blocking uncertainty, if any>
+
+## Structural Contracts (when needed)
+<!-- Only for new or materially changed contracts; omit otherwise. -->
+- <signature/type, ownership, inputs/outputs, errors, invariants or integration boundaries>
+
 ## Design & Boundaries
 <!-- via pragmatic-architect -->
 - <module/layer ownership, adapter boundaries, invariants — no FastAPI in domain, shared application layer, etc.>

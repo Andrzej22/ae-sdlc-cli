@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from . import ROOT
+from .telemetry import observed
 
 NAME = "opencode"
 LABEL = "opencode"
@@ -23,7 +24,7 @@ _SECRETS = {
 
 # SECURITY: deliberately permissive (allow-all bash + denylist) - adjust for your environment.
 # Matches the interactive opencode.json permission rules, but in background
-# mode destructive commands become hard denials and subagents/web tools are off.
+# mode destructive commands become hard denials and web tools are off.
 RUNNER_PERMISSION = {
     "read": dict(_SECRETS),
     "edit": dict(_SECRETS),
@@ -40,7 +41,6 @@ RUNNER_PERMISSION = {
     },
     "webfetch": "deny",
     "websearch": "deny",
-    "task": "deny",
 }
 
 
@@ -74,6 +74,7 @@ def extract_structured(stdout: str) -> dict | None:
         return None
 
 
+@observed(NAME, lambda: ROOT)
 def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
         background: bool = False) -> tuple[int, dict | None]:
     """One fresh headless opencode run of the `skill` command; returns (exit code, structured result)."""
@@ -104,7 +105,7 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
 REQUIRED = ["opencode.json"]
 JSON_FILES = ["opencode.json"]
 FORBIDDEN = [
-    ".opencode/agent", ".opencode/agents", ".opencode/plugin",
+    ".opencode/plugin",
     ".opencode/plugins", ".opencode/skill",
 ]
 
