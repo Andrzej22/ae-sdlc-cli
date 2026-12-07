@@ -65,7 +65,7 @@ def local_service():
 def run_verification(kind: str, checkpoint: str | None, remediate: bool, provider: str | None) -> int:
     """Run policy checks in this checkout. Remediation is the only path that starts an agent."""
     if remediate:
-        sandbox_mode(False)  # an unattended agent needs a declared sandbox; no opt-out on this command
+        sandbox_mode(False)  # warn by default; enforce only when the operator opts in
 
     def run_agent(prompt: str):
         adapter = providers.load(providers.resolve(provider))
@@ -113,7 +113,7 @@ def main() -> int:
     p.add_argument("--model")
     p.add_argument("--max-specs", type=int)
     p.add_argument("--allow-unsandboxed", action="store_true",
-                   help="run without a declared sandbox (AE_SDLC_SANDBOX=1); the agent can reach your secrets")
+                   help="explicitly accept an unsandboxed run, including when AE_SDLC_REQUIRE_SANDBOX=1")
 
     p = sub.add_parser("status")
     p.add_argument("scope", nargs="?")

@@ -44,8 +44,9 @@ _MAX_FINDING_CHARS = 4000
 _MAX_LISTED_FILES = 20
 
 SANDBOX_ENV = "AE_SDLC_SANDBOX"
+REQUIRE_SANDBOX_ENV = "AE_SDLC_REQUIRE_SANDBOX"
 UNSANDBOXED_REFUSAL = (
-    "Refusing to start an unattended run outside a sandbox.\n"
+    "Refusing to start an unattended run outside a sandbox (project opted into AE_SDLC_REQUIRE_SANDBOX=1).\n"
     "The agent adapters run with permissive execution modes: the agent can run any shell command and read\n"
     "any file your user can, including the tracker credentials file. Either:\n"
     f"  - run inside a container/VM that only sees this checkout, and set {SANDBOX_ENV}=1 there, or\n"
@@ -613,7 +614,7 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--max-specs", type=int)
     ap.add_argument("--provider")
     ap.add_argument("--allow-unsandboxed", action="store_true",
-                    help=f"run without a declared sandbox ({SANDBOX_ENV}=1); the agent can reach your secrets")
+                    help=f"explicitly accept an unsandboxed run, including when {REQUIRE_SANDBOX_ENV}=1")
     return ap.parse_args(argv)
 
 
@@ -641,24 +642,24 @@ def _execute(run: _Run) -> int:
 
 
 def sandbox_mode(allow_unsandboxed: bool) -> str:
-    """Fail closed: an unattended run needs a declared sandbox or an explicit, per-run opt-out.
+    """Report the operator's isolation declaration; fail closed only on explicit opt-in.
 
-    The declaration is trusted, not verified - setting the variable is the operator's statement that the
-    process cannot reach secrets or systems outside this checkout.
+    AE_SDLC_SANDBOX is an attestation, not a verified sandbox. Existing
+    --allow-unsandboxed callers remain valid.
     """
     if os.environ.get(SANDBOX_ENV) == "1":
         return "declared"
-    if allow_unsandboxed:
-        return "unsandboxed"
-    raise SystemExit(UNSANDBOXED_REFUSAL)
+    if os.environ.get(REQUIRE_SANDBOX_ENV) == "1" and not allow_unsandboxed:
+        raise SystemExit(UNSANDBOXED_REFUSAL)
+    print("warning: running unattended agents without a declared sandbox; "
+          "review project permissions and use an isolated checkout", file=sys.stderr)
+    return "unsandboxed"
 
 
 def run_workflow(root: Path, argv: list[str] | None, providers: ModuleType, open_service: OpenService,
                  runs_dir: Path | None = None, schema: Path | None = None) -> int:
     args = _parse(argv)
     sandbox = sandbox_mode(args.allow_unsandboxed)
-    if sandbox == "unsandboxed":
-        print("warning: running unattended agents without a sandbox (--allow-unsandboxed)", file=sys.stderr)
     provider = providers.resolve(args.provider)
     adapter = providers.load(provider)
     adapter.check_cli()

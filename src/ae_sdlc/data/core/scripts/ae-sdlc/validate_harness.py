@@ -37,13 +37,7 @@ json_files = [
     ".ae-sdlc/schemas/prepare-result.schema.json",
     ".ae-sdlc/schemas/execute-result.schema.json",
 ]
-# Thin-runtime invariants: prevent accidental reintroduction of expensive machinery.
-forbidden = [
-    ".ae-sdlc/quality-policy.json",
-    ".ae-sdlc/quality-gates.json",
-    "scripts/ae-sdlc/run_quality_gates.py",
-    "scripts/ae-sdlc/artifact_store.py",
-]
+# Project-owned native extensions and legacy artifacts are not validation errors.
 
 names = providers.installed()
 if not names:
@@ -59,7 +53,6 @@ for name in names:
 for a in adapters:
     required += a.REQUIRED
     json_files += a.JSON_FILES
-    forbidden += a.FORBIDDEN
 
 for rel in required:
     if not (R / rel).exists():
@@ -93,7 +86,8 @@ for p in [R / "ae-sdlc", *sorted((R / "scripts" / "ae-sdlc").rglob("*.py"))]:
 
 for rel in json_files:
     try:
-        json.loads((R / rel).read_text(encoding="utf-8"))
+        if (R / rel).exists():
+            json.loads((R / rel).read_text(encoding="utf-8"))
     except Exception as exc:
         errors.append(f"invalid JSON {rel}: {exc}")
 
@@ -109,10 +103,6 @@ for p in (R / ".ae-sdlc" / "workflows").glob("*.toml"):
             warnings.append(f"{p.name}: bundled runner only supports parallelism=1")
     except Exception as exc:
         errors.append(f"invalid TOML {p.relative_to(R)}: {exc}")
-
-for rel in forbidden:
-    if (R / rel).exists():
-        errors.append(f"thin-runtime forbidden file present: {rel}")
 
 print("Thin command-driven AE-SDLC validation")
 for w in warnings:
