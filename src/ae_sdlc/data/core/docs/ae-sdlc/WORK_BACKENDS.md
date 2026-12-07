@@ -52,7 +52,7 @@ The first match is used, per provider:
 
 The prefixed names come first so that a key bound to one project is never overridden by an ambient `LINEAR_API_KEY` that belongs to another workspace, which fails as `unknown work item` because the issue is not visible to that key.
 
-`backend connect` writes the key to the project's `.env` through a hidden prompt (replacing only the `AE_SDLC_*` lines and keeping the rest and the file's mode; a new file gets `600`) and adds `.env` to `.gitignore` when git does not already ignore it. Never put a token in `work.toml` or on a command line. The Claude provider's `settings.json` denies the agent's Read and Edit of `.env`.
+`backend connect` writes the key to the project's `.env` through a hidden prompt (replacing only the `AE_SDLC_*` lines and keeping the rest and the file's mode; a new file gets `600`) and adds `.env` to `.gitignore` when git does not already ignore it. Never put a token in `work.toml` or on a command line. The bundled provider settings no longer deny access to .env by default; owners can add their own native restrictions (see [Security](SECURITY.md)).
 
 Coding agents never inherit `LINEAR_*` or `ATLASSIAN_*`. For interactive `prepare-work` and `execute-work`, whose agent runs `ae-sdlc work` itself, credentials found in the environment are moved to a temporary mode-600 file for the length of the run; `AE_SDLC_CREDENTIALS_FILE` gives the agent its path, not the secret, and the file is deleted afterwards. Credentials from `.env` or `credentials.toml` are used as they are.
 
@@ -90,7 +90,7 @@ export LINEAR_API_KEY=...
 ae-sdlc --provider claude workflow nightly ENG-PROJECT --max-specs 5
 ```
 
-A `workflow` run starts one fresh agent per eligible spec, in dependency order, and writes `.ae-sdlc-runtime/runs/<run>/report.json`. It exits non-zero if a spec failed, the tracker failed, or an update is still owed. `LINEAR_*` and `ATLASSIAN_*` are removed from the agent's environment. A lock allows one runner per checkout. The runner refuses to start unless `AE_SDLC_SANDBOX=1` declares a sandbox or `--allow-unsandboxed` is passed for that run.
+A `workflow` run starts one fresh agent per eligible spec, in dependency order, and writes `.ae-sdlc-runtime/runs/<run>/report.json`. It exits non-zero if a spec failed, the tracker failed, or an update is still owed. `LINEAR_*` and `ATLASSIAN_*` are removed from the agent's environment. A lock allows one runner per checkout. The runner warns when no sandbox is declared. Set `AE_SDLC_REQUIRE_SANDBOX=1` to opt into refusal, with `AE_SDLC_SANDBOX=1` declaring existing isolation and `--allow-unsandboxed` explicitly overriding that opt-in policy for a workflow run.
 
 ## Recovery
 

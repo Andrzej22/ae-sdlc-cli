@@ -34,18 +34,19 @@ human review. Do not automatically accumulate speculative lessons.
 
 ## Native delegation
 
-The harness does not orchestrate multiple agents. Provider-native subagents may perform bounded,
-read-only independent discovery/analysis when context isolation or parallel work is beneficial.
-The primary agent checks consequential findings and remains responsible for edits, tests,
-status and the structured result. No recursive delegation, delegated lifecycle changes or
-mandatory specialist passes. Parallel implementation across writers/worktrees is out of scope
-for this initial policy; the sequential runner and verification stages are unchanged.
+The harness does not orchestrate multiple agents. Provider-native subagents may
+perform scoped research, analysis or implementation when permitted by project
+policy and useful for context isolation or parallel work. Prefer direct work for
+small tasks. The primary agent coordinates edits, verifies findings, integrates
+results, runs required checks and owns lifecycle and the structured result.
+Preparation remains specification work without application-code edits. No mandatory
+specialist passes or additional top-level coding sessions. The sequential spec
+runner and verification stages are unchanged.
 
-This is a behavioral policy, not a sandbox. Removing blanket CLI prohibitions does not
-guarantee provider subagent availability, tool isolation or read-only enforcement. Project
-permissions and the existing unattended sandbox gate still apply. Restrict native helpers
-to read-only tools with the provider's controls if enforcement is required. Do not weaken
-secret protection or use unattended execution outside an appropriate isolation boundary.
+Native delegation is governed by provider/project permissions, not a hardcoded
+AE-SDLC read-only or recursion ban. Owners may restrict helper tools, depth,
+concurrency or edit access using the provider's native capabilities. AE-SDLC
+does not guarantee their availability or isolation. See [Security](SECURITY.md).
 
 ## Bounded tracker context
 

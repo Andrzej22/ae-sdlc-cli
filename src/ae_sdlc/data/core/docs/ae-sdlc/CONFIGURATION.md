@@ -211,7 +211,8 @@ tracker relations; use prepare-work/publish instead of hand-editing protocol fie
 | Variable | Purpose |
 | --- | --- |
 | AE_SDLC_PROVIDER | Default provider selection. |
-| AE_SDLC_SANDBOX=1 | Operator declaration of an already isolated unattended environment. |
+| AE_SDLC_SANDBOX=1 | Operator declaration of an already isolated unattended environment; missing declaration warns by default. |
+| AE_SDLC_REQUIRE_SANDBOX=1 | Opt into refusing unattended agent execution without a declaration. Workflow retains --allow-unsandboxed as explicit override. |
 | AE_SDLC_LINEAR_API_KEY | Project-scoped Linear credential. |
 | AE_SDLC_ATLASSIAN_SERVICE_ACCOUNT_KEY | Project-scoped Jira service account credential. |
 | AE_SDLC_ATLASSIAN_EMAIL / AE_SDLC_ATLASSIAN_API_TOKEN | Project-scoped Jira email and token pair. |
@@ -228,7 +229,7 @@ described in [Work backends](WORK_BACKENDS.md) and [Security](SECURITY.md).
 No automatic model routing, parallel spec execution, global workflow/agent timeout,
 hard token or USD budget, automatic retry, cron/daemon, automatic commit or PR
 creation, per-profile check sets, or TOML subagent policy. Native subagents are
-optional under the behavioral rules; permissions belong to the provider.
+optional under project/provider policy; AE-SDLC does not impose a tool denylist or ban native extensions. See [Security](SECURITY.md).
 
 Telemetry is emitted by bundled headless adapters; usage is provider-dependent.
 See [Context engineering](CONTEXT_ENGINEERING.md) for fields and benchmarking.

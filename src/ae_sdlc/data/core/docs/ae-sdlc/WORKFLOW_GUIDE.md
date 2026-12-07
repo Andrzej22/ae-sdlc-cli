@@ -48,11 +48,14 @@ profile default; add --model with a provider-supported identifier if needed.
 The runner reads .ae-sdlc/workflows/nightly.toml. It processes eligible specs once per
 invocation. There is no global workflow timeout or auto-retry.
 The sandbox environment variable is an attestation, not an isolation mechanism.
+Without a declaration the runner warns and proceeds by default. Set
+AE_SDLC_REQUIRE_SANDBOX=1 to opt into refusal; the existing --allow-unsandboxed
+workflow flag explicitly overrides that opt-in policy.
 
 ## Execution and status
 
 ```text
-Load profile, provider and backend; check sandbox and acquire checkout lock
+Load profile, provider and backend; report isolation declaration, enforce opt-in policy, acquire checkout lock
   -> resume eligible pending checkpoint stage (or stop on current failed evidence)
   -> select next dependency-eligible READY spec
   -> re-read revision and dependencies; claim IN_PROGRESS
@@ -66,7 +69,7 @@ Load profile, provider and backend; check sandbox and acquire checkout lock
 ```
 
 No second AE-SDLC implementation/review agent is launched per spec. Optional native
-read-only delegation may be used by the primary agent within its permissions.
+delegation (including scoped edits) may be used by the primary agent within its permissions.
 The runner does not re-run the agent's reported implementation checks.
 If a Git comparison is available it rejects COMPLETED when no files changed or when
 a claimed non-ignored file did not change; unlisted changes are reported, not rejected.
