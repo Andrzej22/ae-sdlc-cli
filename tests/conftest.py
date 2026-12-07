@@ -58,8 +58,9 @@ def load_store(project, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def declared_sandbox(monkeypatch):
-    """Tests run fake agents, so they declare the sandbox the unattended runner requires."""
+    """Tests run fake agents; declare isolation and avoid ambient operator policy."""
     monkeypatch.setenv("AE_SDLC_SANDBOX", "1")
+    monkeypatch.delenv("AE_SDLC_REQUIRE_SANDBOX", raising=False)
 
 
 def agent_result(status: str = "COMPLETED", **fields) -> dict:

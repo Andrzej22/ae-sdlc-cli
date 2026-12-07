@@ -66,10 +66,10 @@ def test_each_provider_alone_validates(tmp_path, name):
     assert p.returncode == 0, p.stdout + p.stderr
 
 
-def test_thin_runtime_forbidden_files_fail_validation(project):
+def test_legacy_project_artifacts_do_not_fail_validation(project):
     (project / ".ae-sdlc" / "quality-gates.json").write_text("{}")
     p = run_entry(project, "validate")
-    assert p.returncode == 1 and "forbidden" in p.stdout
+    assert p.returncode == 0, p.stdout + p.stderr
 
 
 def test_status_command_output_for_local_backend(project):

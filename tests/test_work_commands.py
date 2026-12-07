@@ -465,7 +465,7 @@ def test_skills_use_the_shared_commands_and_no_markdown_bookkeeping(everything):
         text = (everything / rel).read_text(encoding="utf-8")
         assert "ae-sdlc work start <ID>" in text and "ae-sdlc work finish <ID>" in text
         assert "status: DONE\n" not in text
-        assert "Native delegation" in text and "**do not spawn** recursively" in text
+        assert "Native delegation" in text and "owns status transitions and completion" in text
     for rel in SKILLS["prepare-work"]:
         text = (everything / rel).read_text(encoding="utf-8")
         assert "ae-sdlc work publish --json-file" in text
@@ -488,13 +488,16 @@ def test_sandboxes_do_not_restrict_network_hosts(everything):
     assert "Bash(ae-sdlc work:*)" in claude["permissions"]["allow"]
     cursor = json.loads((everything / ".cursor/cli.json").read_text())
     assert "Shell(ae-sdlc work:*)" in cursor["permissions"]["allow"]
-    assert not {"WebFetch(*)", "WebSearch(*)"} & set(cursor["permissions"]["deny"])
+    assert not {"WebFetch(*)", "WebSearch(*)"} & set(cursor["permissions"].get("deny", []))
     assert json.loads((everything / ".cursor/sandbox.json").read_text()) == {"networkPolicy": {"default": "allow"}}
 
 
-def test_native_agent_definitions_do_not_break_thin_validation(everything):
+def test_project_native_extensions_do_not_break_thin_validation(everything):
     paths = [".claude/agents/explore.md", ".codex/agents/researcher.toml",
-             ".cursor/agents/explore.md", ".opencode/agents/explore.md", ".agents/agents/explore.md"]
+             ".cursor/agents/explore.md", ".opencode/agents/explore.md", ".agents/agents/explore.md",
+             ".claude/hooks/custom.py", ".claude/commands/custom.md", ".codex/hooks.json",
+             ".cursor/hooks.json", ".cursor/hooks/custom.py", ".cursor/commands/custom.md",
+             ".opencode/plugins/custom.js", ".agents/hooks.json"]
     for rel in paths:
         path = everything / rel
         path.parent.mkdir(parents=True, exist_ok=True)
