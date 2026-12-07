@@ -90,6 +90,37 @@ cost per independently successful spec, first-pass pass rate, required check com
 scope violations and repeated discovery if traces are available. Treat unsupported metrics
 as missing. Repeat stochastic cases with matched settings.
 
+The repository's offline developer tool aggregates paired cases without launching agents:
+
+```text
+baseline/
+  case-01/
+    telemetry/           # copies of every invocation JSON, including failed attempts
+    assessment.json
+candidate/
+  case-01/
+    telemetry/
+    assessment.json
+```
+
+Each assessment is independent of the agent's self-report:
+
+```json
+{"passed": true, "first_pass": true, "required_checks_passed": true,
+ "invariants_passed": true, "scope_ok": true, "duplicate_discovery_reads": null}
+```
+
+Use false when an independently assessed criterion fails. Do not label unknown evidence as
+passed; complete the assessment before aggregating. The duplicate discovery metric is optional.
+
+```bash
+python tools/context_benchmark.py baseline candidate
+```
+
+The tool requires identical case IDs, excludes missing metric pairs from numeric comparisons,
+reports coverage and quality regressions, and computes cost per successful case only when all
+attempt costs are present. Record matching provider/model configuration outside the tool.
+
 Provisional targets: median input tokens -30%, median duration -20%, duplicate discovery
 -50% where measurable, no quality regression, full mandatory invariant/verification compliance.
 These are hypotheses, not measured gains. No automated live benchmark or model routing is
