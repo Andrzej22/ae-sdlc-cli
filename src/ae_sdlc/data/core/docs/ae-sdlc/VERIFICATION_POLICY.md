@@ -34,9 +34,9 @@ The workflow never starts a remediation session. `--remediate` does, and only wh
 
 ## Implementation evidence
 
-The spec decides which implementation checks are mandatory. `required_checks` lists their ids. `implementation_verification: not_required` is the explicit statement that this spec requires none. On Linear and Jira the same facts are description lines, `ae-sdlc-required-checks:` and `ae-sdlc-implementation-verification: not_required`. Leaving both unset does not mean the checks are optional.
+The spec decides which implementation checks are mandatory. `required_checks` lists their ids. `implementation_verification: not_required` is the explicit statement that this spec requires none. On Linear and Jira the same facts are description lines, `ae-sdlc-required-checks:` and `ae-sdlc-implementation-verification: not_required`. New specs should declare one explicitly. For compatibility, the current runtime treats an undeclared check list as not required; do not rely on omission when a behavior needs evidence. A nonempty required_checks list and not_required together conflict.
 
-JSON Schema checks that a result has the right shape. It does not check that this spec's checks were reported. The runner does that when it accepts the result. `COMPLETED` stands when every required id is reported passed, and `verification.implementation` is `PASSED` when the result has that field. It also stands when the spec says not required and the implementation state is `NOT_REQUIRED`, `PASSED`, or absent, with no failed, inconclusive, pending, or stale check. `PENDING`, `STALE`, `INCONCLUSIVE`, `FAILED`, and a missing required id do not.
+JSON Schema checks that a result has the right shape. It does not check that this spec's checks were reported. The runner does that when it accepts the result. `COMPLETED` stands when every required id is reported passed, and `verification.implementation` is `PASSED` when the result has that field. It also stands when the spec has no required checks (explicitly not required or undeclared) and the implementation state is `NOT_REQUIRED`, `PASSED`, or absent, with no failed, inconclusive, pending, or stale check. `PENDING`, `STALE`, `INCONCLUSIVE`, `FAILED`, and a missing required id do not.
 
 Those check records are agent-reported. The runner does not watch the session's shell, and an `exit_code` on a check is not runner evidence. On a schema v2 result `evidence_source` is `agent`.
 
@@ -99,6 +99,8 @@ required = true
 A qualification command that reruns stale model-tier subjects belongs in the same array. Its arguments are part of that project's eval tooling, not of ae-sdlc.
 
 ## Commands
+
+See [Workflow guide](WORKFLOW_GUIDE.md) for example execution profiles and [Configuration](CONFIGURATION.md) for the complete settings table.
 
 ```bash
 ae-sdlc validate-work

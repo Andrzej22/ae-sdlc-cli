@@ -2,6 +2,20 @@
 
 Installed by `ae-sdlc init`. One shared set of durable artifacts, one skill set, one or more agent CLIs.
 
+## Read in this order
+
+| Guide | Use it for |
+| --- | --- |
+| [Quickstart](QUICKSTART.md) | Install, configure a backend, prepare and execute the first spec. |
+| [Configuration](CONFIGURATION.md) | Supported keys, defaults, precedence, environment variables and limitations. |
+| [Workflow guide](WORKFLOW_GUIDE.md) | Unattended preflight, fast/nightly/careful examples, checkpoints and recovery. |
+| [Security](SECURITY.md) | Permission model, credential handling and isolation checklist. |
+| [Verification policy](VERIFICATION_POLICY.md) | Check contracts, evidence, remediation and release qualification. |
+| [Work backends](WORK_BACKENDS.md) | Local, Linear and Jira setup and status mapping. |
+| [Context engineering](CONTEXT_ENGINEERING.md) | Readiness, bounded discovery, context and telemetry. |
+| [Artifact store](ARTIFACT_STORE.md) | Spec and epic layout and lifecycle. |
+| [Architecture](ARCHITECTURE.md) | Thin runtime design and internal responsibilities. |
+
 ## Skills
 
 - `prepare-work` — turn a prompt or existing item into durable epic/spec artifacts.
