@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from . import ROOT
+from .telemetry import observed
 
 NAME = "opencode"
 LABEL = "opencode"
@@ -73,6 +74,7 @@ def extract_structured(stdout: str) -> dict | None:
         return None
 
 
+@observed(NAME, lambda: ROOT)
 def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
         background: bool = False) -> tuple[int, dict | None]:
     """One fresh headless opencode run of the `skill` command; returns (exit code, structured result)."""

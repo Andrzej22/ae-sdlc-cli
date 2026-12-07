@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from . import ROOT
+from .telemetry import observed
 
 NAME = "cursor"
 LABEL = "Cursor Agent CLI"
@@ -62,6 +63,7 @@ def extract_structured(stdout: str) -> dict | None:
     return extract_json_object(stdout)
 
 
+@observed(NAME, lambda: ROOT)
 def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
         background: bool = False) -> tuple[int, dict | None]:
     """One fresh headless Cursor Agent CLI run; returns (exit code, structured result)."""
