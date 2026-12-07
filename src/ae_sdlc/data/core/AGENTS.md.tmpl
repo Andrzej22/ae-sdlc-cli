@@ -63,7 +63,7 @@ A spec is the default executable unit. Do not create stories/tasks merely to mak
 
 - Do not implement `DRAFT` or `BLOCKED` work by inventing product behavior.
 - Start from the spec's Implementation Context; verify source and expand only for a concrete gap.
-- Native provider delegation is optional for bounded read-only research or analysis; no recursive delegation or lifecycle changes. Respect project permissions.
+- Native provider delegation is optional under project permissions. Prefer bounded tasks; the primary agent owns scope, integration, verification and lifecycle.
 - Reuse existing contracts and Golden References. Establish changed structural contracts before behavior when needed.
 - Prefer existing repository patterns over new abstractions.
 - Keep unrelated refactors out.
@@ -84,6 +84,10 @@ For any feature that touches an entity, design the client-facing API in `prepare
 - documented error codes.
 
 Record the result in the spec's `API Surface` section and list deferred endpoints explicitly.
+
+## Project-owned Permissions
+
+AE-SDLC does not impose tool denylists or prohibit native hooks, commands, plugins or agents. Follow the project security policy and the user's authorization. Owners can tighten provider-native settings and adapter flags. See `docs/ae-sdlc/SECURITY.md`.
 
 ## Script Discipline
 

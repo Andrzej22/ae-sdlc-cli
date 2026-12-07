@@ -1,19 +1,5 @@
-# Security and Safety Rules
+# Project-owned permissions
 
-The agent must strictly adhere to the following safety constraints:
-
-## Protected Files (Deny Access)
-Never read, write, or modify secrets or environment configuration files:
-- `.env`
-- `**/.env`
-- `**/.env.local`
-- `**/.env.production`
-- `**/.env.staging`
-- `**/credentials.json`
-- `**/service-account.json`
-
-## Mutation Approvals (Require Explicit User Confirmation)
-Do not automatically run destructive or remote infrastructure mutations without explicit confirmation:
-- `git push`
-- `terraform apply`, `terraform destroy`, `terraform import`
-- `kubectl apply`, `kubectl delete`, `kubectl replace`, `kubectl patch`
+Follow the project's security policy and the user's authorization. AE-SDLC does
+not impose a tool or command denylist. Owners may add stricter provider settings
+and rules; review the headless adapter flags as well. See docs/ae-sdlc/SECURITY.md.

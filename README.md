@@ -175,50 +175,42 @@ Golden References, optional native delegation, context limits, telemetry and the
 
 ## Security model
 
-The defaults are deliberately permissive. Restrictions are not built in yet. Tighten them for your
-environment before you run agents unattended.
+AE-SDLC is permissive by default. It is a workflow driver, not a security sandbox.
+Project owners control native provider permissions and may add any hooks, commands,
+plugins, agents or stricter rules they need. The harness does not ship tool/command
+denylists or prohibit project-owned extensions. The default headless flags prioritize
+non-interactive execution; review or tighten them in the adapter if needed.
 
-**What an agent can do.** Every adapter starts the agent CLI so that it works without approval prompts.
-The agent runs as your user. It can run shell commands and read every file you can read.
-
-| Agent CLI | Execution mode in the adapter | Where to tighten it |
+| Agent CLI | Bundled default | Where to tighten |
 | --- | --- | --- |
-| Claude Code | `--permission-mode acceptEdits --allowedTools Bash` (any shell command) | `providers/claude.py`, `.claude/settings.json` |
-| Codex | `project-edit` profile: workspace writes, network on | `.codex/config.toml`, `.codex/rules/` |
-| Cursor | `--force --trust --sandbox disabled` | `providers/cursor.py`, `.cursor/cli.json` |
-| opencode | `--auto`; any bash command except a short denylist | `providers/opencode.py`, `opencode.json` |
-| Antigravity | `--dangerously-skip-permissions` | `providers/agy.py` |
+| Claude Code | acceptEdits, Bash/WebFetch/WebSearch allowed | .claude/settings.json, provider adapter |
+| Codex | project-edit profile: workspace writes and network access | .codex/config.toml, .codex/rules/ |
+| Cursor | force/trust, native sandbox disabled | .cursor/cli.json, .cursor/sandbox.json, provider adapter |
+| OpenCode | auto approvals; project permission config unchanged in background | opencode.json, provider adapter |
+| Antigravity | skip permission prompts | provider adapter, native settings |
 
-Adapters live in `scripts/ae-sdlc/providers/` in your project. Each one marks the permissive part
-with a `SECURITY:` comment.
+The adapters live in scripts/ae-sdlc/providers/ in the initialized project.
+JSON configuration files cannot contain comments; hardening guidance is in
+[SECURITY.md](src/ae_sdlc/data/core/docs/ae-sdlc/SECURITY.md), adapter comments and
+the native rule templates. Provider/version-specific enforcement is not guaranteed
+by AE-SDLC.
 
-**What the existing measures do and do not do.**
+**Unattended operation.** Workflow and explicit remediation warn if no sandbox is
+declared but run by default. For an isolated container/VM, set AE_SDLC_SANDBOX=1;
+this is an operator attestation, not a sandbox created or verified by the harness.
+To require the declaration, opt in with AE_SDLC_REQUIRE_SANDBOX=1.
+Existing --allow-unsandboxed workflow invocations remain supported.
 
-- The tracker credentials file uses mode `600`, and a new project `.env` is created with it. This stops other users from reading it. It does not
-  stop an agent running as the same user.
-- `LINEAR_*`, `ATLASSIAN_*` and the project-scoped `AE_SDLC_LINEAR_API_KEY` / `AE_SDLC_ATLASSIAN_*` are removed from the agent's environment, and the prompt tells the
-  agent not to call the tracker. This keeps secrets out of the environment. The file on disk is still
-  readable.
-- Deny rules for `.env` and `credentials.json` match file names only. They are not an isolation boundary.
+**Credentials and untrusted input.** Tracker credentials are removed from background
+agent environments, but credential files may remain readable by the same OS user.
+Specs and tracker comments can contain prompt injection. The harness does not
+prevent the agent from accessing files or executing shell/network actions allowed
+by its environment. Never expose production credentials to unattended agents.
+Use a dedicated restricted checkout/container/VM for unattended work where possible.
 
-**Untrusted input.** Spec text and tracker comments become part of the agent's prompt. On Linear or
-Jira, anyone who can edit an issue can inject instructions, and the agent may follow them with shell
-access (prompt injection, OWASP LLM01 and LLM06). Comments are labeled as untrusted data, but a label
-does not enforce anything.
-
-**The unattended gate.** `ae-sdlc workflow` refuses to start unless one of these holds:
-
-- `AE_SDLC_SANDBOX=1` is set. This is the operator's statement that the process runs in a container
-  or VM that sees only this checkout and the network it needs. It is not verified.
-- `--allow-unsandboxed` is passed for this run. The run report records `"sandbox": "unsandboxed"`.
-
-Headless `prepare-work` and `execute-work` from the shell are started by you, one at a time, and are
-not gated. They use the same permissive adapter flags.
-
-**A reasonable sandbox for nightly runs:** a container running as a non-root user, with only the
-checkout mounted (not `$HOME`). Give it a dedicated, narrowly scoped tracker token and allow outbound
-traffic only to the model API and the tracker. Use a separate clone or worktree, so a bad run can be
-thrown away.
+**Upgrading.** Existing files are never overwritten by init. Review the new sidecars
+and remove old bundled denylists or hardcoded flags if you want the new defaults;
+preserve any security restrictions intentionally configured for your project.
 
 ## Technology
 
@@ -247,7 +239,7 @@ uv run ruff check .
 
 CI (`.github/workflows/ci.yml`) runs ruff, the test suite on Python 3.11-3.13 (Linux) and 3.13 (macOS),
 and an install smoke test: `ae-sdlc init --providers all` in a fresh repository, `ae-sdlc validate`,
-and a check that an unattended run refuses to start without a sandbox. Live tracker tests do not run in CI.
+and a check that the opt-in sandbox policy refuses an unattended run without a declaration. Live tracker tests do not run in CI.
 
 Layout: `src/ae_sdlc/` is the installer and the remote-backend code. `src/ae_sdlc/data/core` holds the
 shared runtime, docs and schemas copied into projects. `src/ae_sdlc/data/providers/<name>` holds

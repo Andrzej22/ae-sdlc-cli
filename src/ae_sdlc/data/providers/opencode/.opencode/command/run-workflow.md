@@ -23,8 +23,10 @@ Do not manually loop over specs in the current model session when the user expli
 
 The workflow file decides when a batch is validated and when qualification runs (`manual`, `batch_end`, or `workflow_end`). The runner records a checkpoint after each batch and runs only the checks named in `.ae-sdlc/verification.toml`. It does not start a remediation session. A later run resumes a pending checkpoint stage instead of repeating a finished spec. `continue_on_failure` does not continue after a failed spec that changed the working tree.
 
-The runner refuses to start unless `AE_SDLC_SANDBOX=1` is set (the operator declares a sandbox) or the user passes `--allow-unsandboxed`. If it refuses, report that to the user. Never add `--allow-unsandboxed` yourself.
-
+The runner warns when no sandbox is declared. Project owners may opt into the old refusal policy
+with AE_SDLC_REQUIRE_SANDBOX=1; AE_SDLC_SANDBOX=1 declares existing isolation, not a sandbox
+created by AE-SDLC. Respect project policy; never invent an isolation declaration. If the project
+requires isolation and the runner refuses, report that to the user.
 ---
 
 $ARGUMENTS

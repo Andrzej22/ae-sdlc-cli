@@ -55,10 +55,10 @@ material decision is delegated to execution. Keep DRAFT if one remains. Handle m
 capability according to the existing policy. Omit irrelevant empty sections, not substantive rules.
 Do not introduce another readiness agent or artifact.
 
-Native provider subagents are optional for bounded, independent read-only discovery or analysis.
-Give each a precise question and ask for paths/symbols, evidence and uncertainty. No recursive
-delegation, edits or lifecycle changes; the primary agent owns the spec and verifies critical findings.
-Respect provider and project permissions. Prefer direct discovery for small tasks.
+Native provider subagents are optional for discovery or analysis under project/provider
+permissions. Prefer bounded tasks with paths/symbols, evidence and uncertainty. The preparation
+phase writes no application code, and the primary agent owns the spec, verifies critical findings
+and publishes work. Prefer direct discovery for small tasks.
 
 ## Procedure
 

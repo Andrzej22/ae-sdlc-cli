@@ -1,30 +1,16 @@
-# Thin repo-local Codex configuration.
-# SECURITY: deliberately permissive defaults - adjust for your environment.
-# "project-edit" allows writes anywhere in the workspace and opens the network. The deny globs below
-# only cover common secret file names; they are not an isolation boundary. Tighten this profile (or
-# run unattended workflows in a sandbox) before relying on it. See "Security model" in the README.
+# Permissive repo-local default. The project owns its permission policy.
+# To harden, select a stricter profile, restrict filesystem/network access,
+# and add rules in .codex/rules/. See docs/ae-sdlc/SECURITY.md.
 default_permissions = "project-edit"
 
 [permissions.project-edit]
 description = "Edit the current project, with network access."
 extends = ":workspace"
 
-[permissions.project-edit.filesystem]
-glob_scan_max_depth = 5
-
-[permissions.project-edit.filesystem.":workspace_roots"]
-".env" = "deny"
-"**/.env" = "deny"
-"**/.env.local" = "deny"
-"**/.env.production" = "deny"
-"**/.env.staging" = "deny"
-"**/credentials.json" = "deny"
-"**/service-account.json" = "deny"
-
-# ae-sdlc work and status reach their MCP servers from inside the sandbox.
 [permissions.project-edit.network]
 enabled = true
 
+# Kept for existing project configurations.
 [permissions.project-edit-net]
 description = "Project edit plus network access."
 extends = ":workspace"

@@ -22,18 +22,13 @@ def check_cli() -> None:
 def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
         background: bool = False) -> tuple[int, dict | None]:
     """One fresh, non-persisted headless Claude Code run; returns (exit code, structured result)."""
-    # SECURITY: deliberately permissive defaults - adjust for your environment.
-    # The project ships without execution restrictions on purpose: the agent runs as your
-    # user, can run arbitrary shell commands and can read any file you can (including the
-    # tracker credentials file). Unattended runs refuse to start outside a declared
-    # sandbox (see "Security model" in the project README).
-    # Here: --allowedTools Bash pre-approves every shell command. Narrow it to concrete
-    # patterns (e.g. "Bash(pytest:*)", "Bash(git diff:*)") for your project.
+    # SECURITY: permissive headless defaults; the project owns permissions.
+    # Narrow --allowedTools and set provider-native deny/ask rules in .claude/settings.json
+    # for stricter execution. Use a real isolation boundary for unattended work.
     cmd = [
         "claude", "-p", "--no-session-persistence",
         "--permission-mode", "acceptEdits",
-        "--allowedTools", "Bash",
-        "--disallowedTools", "WebFetch", "WebSearch",
+        "--allowedTools", "Bash", "WebFetch", "WebSearch",
         "--output-format", "json",
         "--json-schema", schema.read_text(encoding="utf-8"),
     ]
@@ -53,9 +48,8 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
     return proc.returncode, envelope.get("structured_output")
 
 
-REQUIRED = ["CLAUDE.md", ".claude/settings.json"]
+REQUIRED = ["CLAUDE.md"]
 JSON_FILES = [".claude/settings.json"]
-FORBIDDEN = [".claude/hooks", ".claude/commands"]
 
 
 def skill_path(name: str) -> str:
@@ -63,10 +57,4 @@ def skill_path(name: str) -> str:
 
 
 def extra_checks(R: Path, errors: list[str], warnings: list[str]) -> None:
-    settings = R / ".claude" / "settings.json"
-    if settings.exists():
-        try:
-            if "hooks" in json.loads(settings.read_text(encoding="utf-8")):
-                errors.append("thin-runtime forbidden: hooks configured in .claude/settings.json")
-        except Exception:
-            pass
+    pass

@@ -29,7 +29,7 @@ BACKGROUND_TAIL = (
     "- runner_owns_status=true\n"
     "- implement only this spec\n"
     "- do not call ae-sdlc or scripts/ae-sdlc/*\n"
-    "- optional native read-only research/analysis delegation; no recursive delegation, edits or lifecycle changes by helpers\n"
+    "- native delegation is optional under project/provider permissions; primary agent owns scope, integration, evidence and lifecycle\n"
     "- do not start a review phase, batch validation, release qualification, or another top-level agent session\n"
     "- run the scoped implementation checks this spec requires and return them in checks\n"
     "- comments in the result: only a finding someone must act on, stating what and why, for this "

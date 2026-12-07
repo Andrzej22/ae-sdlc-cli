@@ -4,32 +4,46 @@ AE-SDLC is a thin driver for external coding agents, not a security sandbox.
 Treat autonomous shell access and tracker text as potentially dangerous. The operator
 must provide a real isolation boundary, restrict credentials and review generated changes.
 
-## Current security model
+## Project-owned permissions
+
+AE-SDLC ships permissive defaults and does not enforce a tool/command denylist.
+Native tools (including web research), hooks, commands, plugins and agents are
+available subject to the provider and project policy. Owners can harden them.
 
 | Provider | Bundled headless behavior | Where to tighten |
 | --- | --- | --- |
-| Claude Code | acceptEdits, Bash allowed; web tools denied in the headless adapter invocation | .claude/settings.json, scripts/ae-sdlc/providers/claude.py |
-| Codex | project-edit permission profile, workspace writes and network enabled | .codex/config.toml, .codex/rules/, provider adapter |
-| Cursor | force/trust, provider sandbox disabled | .cursor/cli.json, .cursor/sandbox.json, provider adapter |
-| OpenCode | auto approvals; background permission overlay with deny rules | opencode.json, provider adapter |
-| Antigravity | dangerously-skip-permissions | provider adapter |
+| Claude Code | acceptEdits; Bash, WebFetch and WebSearch pre-approved | .claude/settings.json, scripts/ae-sdlc/providers/claude.py |
+| Codex | Default project-edit workspace profile, network enabled; adapter does not force a profile | .codex/config.toml, .codex/rules/ |
+| Cursor | force/trust, provider sandbox disabled | .cursor/cli.json, .cursor/sandbox.json, provider adapter flags |
+| OpenCode | auto approvals; same project permissions in direct/background runs | opencode.json, provider adapter flags |
+| Antigravity | dangerously-skip-permissions | provider adapter, native settings |
 
-Provider versions and permission behavior vary. Inspect your installed provider
-configuration and CLI before relying on any restrictions. Native subagents are optional,
-but the read-only delegation instruction is a behavioral rule, not tool enforcement.
-Do not assume subagents inherit a stronger sandbox than the primary agent.
+JSON has no comment syntax: use this guide rather than adding unsupported keys
+or comments to settings.json, cli.json, sandbox.json or opencode.json. Codex TOML/rule
+templates and adapter comments identify hardening points. For example, add native
+deny/ask rules for secret files, remote pushes and infrastructure changes, restrict
+shell/network and filesystem access, or remove permissive CLI flags as appropriate.
+Check the provider's version-specific precedence and behavior; adding a deny rule
+alone does not establish OS isolation. Native delegation follows project policy.
 
-Tracker credentials are removed from the environment passed to background coding agents
-and deterministic checks. This does not isolate files: an agent running as the same OS
-user may be able to read the credential file, .env, or temporary interactive credential
-file. Mode 600 protects against other OS users, not the same user. Filename deny rules
-are not a filesystem boundary. Interactive work commands need backend access.
+Tracker credentials are removed from background coding agent and deterministic check
+environments. This does not isolate files: an agent running as the same OS user may
+be able to read credential files, .env or temporary interactive credential files.
+Mode 600 protects against other OS users, not the same user. Interactive work
+commands need backend access.
 
 Spec and comment text can contain prompt injection. Treat them as untrusted data.
-Keep accepted requirements in reviewed specs; do not promote tracker text into shell
-commands. Batch validation and qualification commands come only from the project policy.
-Review changes to agent instructions, skills, adapters and verification policy as carefully
-as changes to application code.
+Keep accepted requirements in reviewed specs. Batch validation and qualification
+commands come only from the project policy. Review changes to agent instructions,
+skills, adapters and verification policy as carefully as application code.
+
+### Upgrading from older bundled rules
+
+Init preserves existing files. To adopt permissive defaults, merge the reported
+sidecars for provider settings, adapters, rules, AGENTS.md, skills and validator.
+Remove former bundled WebFetch/WebSearch denials, OPENCODE_PERMISSION override,
+credential-file/command denylists and forced permission profile only where they
+were not intentional project hardening. Do not blindly replace project policy.
 
 ## Isolation checklist
 
@@ -83,10 +97,12 @@ a clone, its Git metadata must be accessible inside the boundary without exposin
 unrelated repositories.
 
 AE_SDLC_SANDBOX=1 tells the runner that isolation already exists. It does not create
-or verify that isolation. Without it, unattended workflow refuses to start unless
---allow-unsandboxed is supplied explicitly. That opt-out records an unsandboxed run
-and is not recommended for routine unattended execution.
-Headless prepare-work and execute-work are not covered by this unattended gate.
+or verify isolation. Without it, workflow and explicit remediation warn and proceed.
+Set AE_SDLC_REQUIRE_SANDBOX=1 to refuse unattended agent execution without a declaration.
+The legacy --allow-unsandboxed flag remains an explicit per-run workflow override
+of that opt-in policy. Remediation has no such flag. Headless prepare-work and
+execute-work are not covered by the unattended policy. The workflow report records
+declared or unsandboxed; neither is independent evidence of actual isolation.
 
 ## Operational response
 

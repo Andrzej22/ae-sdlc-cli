@@ -135,8 +135,9 @@ def test_in_progress_spec_is_not_rerun(runner, project):
     assert runner.calls == []
 
 
-def test_refuses_unattended_run_without_a_declared_sandbox(runner, project, load_store, monkeypatch):
+def test_opt_in_refuses_unattended_run_without_a_declared_sandbox(runner, project, load_store, monkeypatch):
     monkeypatch.delenv("AE_SDLC_SANDBOX")
+    monkeypatch.setenv("AE_SDLC_REQUIRE_SANDBOX", "1")
     write_spec(project, "SPEC-001")
     with pytest.raises(SystemExit, match="outside a sandbox"):
         runner.main(["nightly", "SPEC-001"])
@@ -144,11 +145,15 @@ def test_refuses_unattended_run_without_a_declared_sandbox(runner, project, load
     assert status_of(project, load_store, "SPEC-001") == "READY"
 
 
-def test_explicit_opt_out_runs_and_is_recorded_in_the_report(runner, project, monkeypatch, capsys):
+@pytest.mark.parametrize("explicit", [False, True])
+def test_unsandboxed_runs_warn_and_are_recorded(runner, project, monkeypatch, capsys, explicit):
     monkeypatch.delenv("AE_SDLC_SANDBOX")
     write_spec(project, "SPEC-001")
-    assert runner.main(["nightly", "SPEC-001", "--allow-unsandboxed"]) == 0
-    assert "without a sandbox" in capsys.readouterr().err
+    if explicit:
+        monkeypatch.setenv("AE_SDLC_REQUIRE_SANDBOX", "1")
+    args = ["nightly", "SPEC-001"] + (["--allow-unsandboxed"] if explicit else [])
+    assert runner.main(args) == 0
+    assert "without a declared sandbox" in capsys.readouterr().err
     report = next((project / ".ae-sdlc-runtime" / "runs").glob("*-nightly/report.json"))
     assert json.loads(report.read_text())["sandbox"] == "unsandboxed"
 
@@ -158,6 +163,7 @@ def test_entrypoint_passes_the_opt_out_flag_through(project, monkeypatch):
     import os
     write_spec(project, "SPEC-001", status="DRAFT")
     env = {k: v for k, v in os.environ.items() if k != "AE_SDLC_SANDBOX"}
+    env["AE_SDLC_REQUIRE_SANDBOX"] = "1"
     refused = run_entry(project, "--provider", "claude", "workflow", "nightly", "SPEC-001", env=env)
     assert refused.returncode != 0 and "outside a sandbox" in refused.stderr
     env["PATH"] = ""  # no agent CLI: getting past the gate surfaces as a missing-CLI error instead

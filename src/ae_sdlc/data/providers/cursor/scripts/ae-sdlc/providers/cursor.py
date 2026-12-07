@@ -73,13 +73,9 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
         "Satisfy this JSON schema exactly as the final response:\n"
         f"{schema.read_text(encoding='utf-8')}\n"
     )
-    # SECURITY: deliberately permissive defaults - adjust for your environment.
-    # The project ships without execution restrictions on purpose: the agent runs as your
-    # user, can run arbitrary shell commands and can read any file you can (including the
-    # tracker credentials file). Unattended runs refuse to start outside a declared
-    # sandbox (see "Security model" in the project README).
-    # Here: --force --trust --sandbox disabled turns off Cursor's own sandbox and approval
-    # prompts. Re-enable --sandbox and restrict .cursor/cli.json permissions if needed.
+    # SECURITY: permissive headless defaults; the project owns permissions.
+    # For stricter execution, change these flags and configure .cursor/cli.json
+    # and .cursor/sandbox.json. Use a real isolation boundary for unattended work.
     cmd = agent_cmd() + [
         "-p", "--force", "--trust",
         "--sandbox", "disabled",
@@ -93,9 +89,8 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
     return proc.returncode, extract_structured(proc.stdout)
 
 
-REQUIRED = [".cursor/cli.json", ".cursor/rules/security.mdc"]
+REQUIRED: list[str] = []
 JSON_FILES = [".cursor/cli.json"]
-FORBIDDEN = [".cursor/hooks.json", ".cursor/hooks", ".cursor/commands"]
 
 
 def skill_path(name: str) -> str:
@@ -103,18 +98,4 @@ def skill_path(name: str) -> str:
 
 
 def extra_checks(R: Path, errors: list[str], warnings: list[str]) -> None:
-    for name in ["prepare-work", "execute-work", "run-workflow", "work-status"]:
-        p = R / skill_path(name)
-        if p.exists() and "disable-model-invocation: true" not in p.read_text(encoding="utf-8"):
-            errors.append(f"skill must set disable-model-invocation: true: {name}")
-    cli_json = R / ".cursor" / "cli.json"
-    if cli_json.exists():
-        try:
-            cfg = json.loads(cli_json.read_text(encoding="utf-8"))
-            deny = " ".join(cfg.get("permissions", {}).get("deny", []))
-            if "**/.env" not in deny:
-                warnings.append(".cursor/cli.json should deny read/write of .env and credential files")
-            if "git push" not in deny:
-                warnings.append(".cursor/cli.json should deny git push / terraform / kubectl mutations")
-        except Exception:
-            pass
+    pass
