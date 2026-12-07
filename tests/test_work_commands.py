@@ -492,6 +492,18 @@ def test_sandboxes_do_not_restrict_network_hosts(everything):
     assert json.loads((everything / ".cursor/sandbox.json").read_text()) == {"networkPolicy": {"default": "allow"}}
 
 
+def test_native_agent_definitions_do_not_break_thin_validation(everything):
+    paths = [".claude/agents/explore.md", ".codex/agents/researcher.toml",
+             ".cursor/agents/explore.md", ".opencode/agents/explore.md", ".agents/agents/explore.md"]
+    for rel in paths:
+        path = everything / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("example native configuration")
+    proc = subprocess.run([sys.executable, "-I", str(everything / "ae-sdlc"), "validate"], cwd=everything,
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stdout
+
+
 def test_generated_project_validates(everything):
     proc = subprocess.run([sys.executable, "-I", str(everything / "ae-sdlc"), "validate"], cwd=everything,
                           capture_output=True, text=True)

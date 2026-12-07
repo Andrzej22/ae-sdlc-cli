@@ -22,7 +22,7 @@ PREPARE_TAIL = (
 EXECUTE_TAIL = (
     "Thin execution mode. Do not call harness helper scripts other than the "
     "ae-sdlc work commands the skill names. Scoped implementation checks are part of this "
-    "session; do not start a review phase, batch validation, release qualification, or another agent session."
+    "session; do not start a review phase, batch validation, release qualification, or another top-level agent session."
 )
 BACKGROUND_TAIL = (
     "Background workflow constraints:\n"

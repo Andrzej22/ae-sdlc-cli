@@ -15,10 +15,10 @@ During this skill:
 
 - **do not call** `ae-sdlc`, except the `ae-sdlc work` commands named in this procedure;
 - **do not call** `scripts/ae-sdlc/*`;
-- **do not invoke** another agent session;
+- **do not invoke** another top-level coding session;
 - **do not read** or create harness quality-policy or quality-gate files;
 - **do not create** `plan.md`, `verification.md`, `review.md`, or security-review artifacts;
-- **do not start** batch validation, release qualification, a separate review phase, or another agent session;
+- **do not start** batch validation, release qualification, a separate review phase, or another top-level agent session;
 - **do not repeatedly rescan** the repository after you already found the relevant files.
 
 Use direct repository operations, with optional native delegation as described below.
@@ -124,7 +124,7 @@ There is no generic quality-gate phase, and no separate verification phase after
 
 Use the spec's Implementation Verification section and the project verification policy to choose the checks that establish this spec's implementation acceptance criteria. Bound that set by behavioral scope, risk, time, and the remediation budget. Do not run a full test, lint, typecheck, build, security, or integration suite merely because it exists.
 
-Do not start batch validation, release qualification, or another agent session. Do not run commands from `[validation]` or `[qualification]` in `.ae-sdlc/verification.toml`.
+Do not start batch validation, release qualification, or another top-level agent session. Do not run commands from `[validation]` or `[qualification]` in `.ae-sdlc/verification.toml`.
 
 Record every check you run. `command` is the project command, or null when the check is not a command. `id` is the id from the spec's `required_checks`. Report one result for every such id. `require_scoped_verification` and `require_diff_review` only tell you to stay in scope and review the diff.
 
@@ -203,7 +203,7 @@ When an automation runner explicitly says it owns status, do not edit workflow s
 If a verified finding is likely useful in future work, report a compact project-memory candidate
 with a source path/symbol and why it matters. Do not automatically rewrite project rules or memory.
 
-Stop when the required implementation checks have passed, or when the remediation budget is exhausted. Do not start batch validation, release qualification, or another agent session.
+Stop when the required implementation checks have passed, or when the remediation budget is exhausted. Do not start batch validation, release qualification, or another top-level agent session.
 
 ## Final response
 

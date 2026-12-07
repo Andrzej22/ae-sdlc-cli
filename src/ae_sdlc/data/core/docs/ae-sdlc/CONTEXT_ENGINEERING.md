@@ -83,7 +83,10 @@ Before making this default for a mature codebase, run paired baseline/candidate 
 Start with 20–30 representative historical tasks (local fixes, standard features, cross-module
 contracts, security and AI). Use identical starting revisions, task inputs, model/provider
 settings and verification policy. Separate worktrees/checkouts; record retries and failures.
-Install baseline and candidate in their own checkouts (see upgrade notes). Run preparation
+Install baseline and candidate in their own checkouts (see upgrade notes). The old harness does
+not emit these telemetry files: backport only the measurement instrumentation to its adapters,
+or export equivalent provider telemetry with the same metric semantics; do not backport the
+context or skill changes into the baseline. Run preparation
 and execution separately and retain telemetry plus independently verified acceptance results.
 Do not evaluate only successful runs; compare P50/P95 duration, total/uncached input, output,
 cost per independently successful spec, first-pass pass rate, required check compliance,
