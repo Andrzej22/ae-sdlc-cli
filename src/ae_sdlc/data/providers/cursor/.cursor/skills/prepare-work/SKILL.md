@@ -114,13 +114,24 @@ Do not invent unsupported commands or evaluation infrastructure. Missing verific
 
 Keep specifications proportional to the complexity and risk of the requested change. Omit verification stages the change does not need.
 
+## Complexity estimate
+
+Suggest a `complexity` for every spec. Estimate how hard it is to implement correctly, not how long the spec is:
+
+- `easy`: a local change that follows an existing pattern, with little to decide.
+- `medium`: a feature within existing boundaries that touches several places or needs some design judgment.
+- `hard`: new or changed structural contracts, cross-module work, migrations, concurrency, security, or subtle failure modes.
+
+When torn between two levels, choose the higher. The estimate is advisory: it helps a person choose a model. It never
+changes scope, acceptance criteria, or required evidence, and it never blocks `READY`. Keep a value a person has set.
+
 ## Publish format
 
 ```json
 {
   "epic": {"title": "...", "description": "<Markdown>", "status": "READY"},
   "specs": [
-    {"ref": "api", "title": "...", "description": "<Markdown>", "status": "READY"},
+    {"ref": "api", "title": "...", "description": "<Markdown>", "status": "READY", "complexity": "medium"},
     {"ref": "ui", "title": "...", "description": "<Markdown>", "status": "DRAFT", "depends_on": ["api", "ENG-12"]}
   ],
   "blocking_questions": ["..."]
@@ -132,11 +143,12 @@ Keep specifications proportional to the complexity and risk of the requested cha
 - `status` is `DRAFT` or `READY`, default `DRAFT`. While `blocking_questions` is non-empty, the command stores `READY` as `DRAFT`.
 - `depends_on` holds the `ref` of an earlier spec in this document, or the ID of existing work.
 - `required_checks` is a list of implementation check ids. `implementation_verification` may be `not_required`. Set one of them on every spec. They name evidence, not commands.
+- `complexity` is `easy`, `medium`, or `hard`. Specs only, optional, advisory.
 - To change existing work, give its `id` and only the fields that change. An item returned with `"reused": true` already existed and was left unchanged.
 - IDs are assigned by the active backend (`SPEC-001` locally, the provider's key remotely).
 
 ## Final response
 
-Report the IDs and URLs returned by the publish command, ready spec IDs, and any blocking questions.
+Report the IDs and URLs returned by the publish command, ready spec IDs, the suggested complexity of each spec, and any blocking questions.
 
 When an output schema is supplied, satisfy it exactly.

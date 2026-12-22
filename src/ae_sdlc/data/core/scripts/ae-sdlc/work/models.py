@@ -52,6 +52,8 @@ class CheckpointState(StrEnum):
 
 DEPENDENCY_GATES = frozenset({"implementation", "validation", "qualification"})
 EXIT_REQUIREMENTS = frozenset({"validation", "qualification"})
+# Advisory: helps a person choose a model or effort. No selection, gate, or outcome may depend on it.
+COMPLEXITIES = ("easy", "medium", "hard")
 
 
 @dataclass

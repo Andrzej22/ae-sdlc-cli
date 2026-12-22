@@ -196,6 +196,13 @@ def test_status_lines_match_legacy_summary(project, work, load_store, scope, onl
     assert work.service.status_lines(scope, only) == store.summary_lines(scope, only_status=only)
 
 
+def test_status_lines_show_a_declared_complexity(project, work):
+    write_spec(project, "SPEC-001", title="A", extra="complexity: hard")
+    write_spec(project, "SPEC-002", title="B")
+    work.backend.store.scan_once()
+    assert work.service.status_lines() == ["READY", "  SPEC-001 [spec] A complexity=hard", "  SPEC-002 [spec] B"]
+
+
 # --- backend selection ---
 
 def test_missing_config_defaults_to_local(project, work):

@@ -279,6 +279,7 @@ class WorkService:
             for r in group:
                 extra = f" deps={r.dependencies}" if r.dependencies else ""
                 extra += f" blocker={r.blocker}" if r.blocker else ""
+                extra += f" complexity={c}" if (c := r.metadata.get("complexity")) else ""
                 lines.append(f"  {r.id} [{r.kind}] {r.title}{extra}")
         return lines
 

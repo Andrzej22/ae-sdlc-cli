@@ -201,6 +201,19 @@ no implementation checks are needed. Current runtime treats undeclared checks as
 not required for compatibility; explicit declarations are preferred for new specs.
 Never set both a nonempty required_checks list and not_required.
 
+A spec can also carry an advisory estimate of implementation difficulty:
+
+```yaml
+complexity: medium
+```
+
+Values are easy, medium or hard. prepare-work suggests one; edit it freely. status shows it and
+work get returns it in the item's metadata, so you can choose a provider, --model or effort yourself.
+It is a recommendation only: it never affects spec selection, order, gates, required
+checks, results or the requested model. A missing value is fine. An unrecognized value in a file is
+ignored on read, while work publish rejects it. On Linear and Jira it is the description line
+`ae-sdlc-complexity: medium`.
+
 An epic can declare exit_requirements: ["validation", "qualification"] if it must
 remain open until current evidence exists as well as all specs being DONE.
 Remote backends encode these fields as description markers and dependencies as

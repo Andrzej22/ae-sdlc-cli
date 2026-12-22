@@ -10,6 +10,8 @@ dependency_gate: implementation
 # Set one. required_checks names the implementation evidence. not_required is the explicit opt-out.
 # required_checks: ["authorization-invariant"]
 # implementation_verification: not_required
+# Advisory: easy | medium | hard. Helps a person choose a model; the harness never acts on it.
+# complexity: medium
 ---
 
 # Specification: <title>
