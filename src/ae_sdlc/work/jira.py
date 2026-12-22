@@ -158,10 +158,14 @@ class JiraWorkBackend:
                 raise WorkItemNotFound(f"unknown work item: {work_id}") from None
             raise
         fields = row["fields"] if isinstance(row.get("fields"), dict) else row
-        if not isinstance(fields.get("issuelinks"), list):
-            raise InvalidResponse(f"Jira returned {work_id} without its issue links")
+        # Atlassian's MCP server omits empty fields, so an issue with no links has no `issuelinks` key at all.
+        links = fields.get("issuelinks")
+        if links is None:
+            links = []
+        if not isinstance(links, list):
+            raise InvalidResponse(f"Jira returned {work_id} with malformed issue links")
         item = self._item(row)
-        for link in fields["issuelinks"]:
+        for link in links:
             kind = link.get("type") or {}
             blocking = name_of(kind).lower() == _LINK_TYPE.lower() or "blocked by" in str(kind.get("inward", "")).lower()
             inward, outward = _key(link.get("inwardIssue")), _key(link.get("outwardIssue"))

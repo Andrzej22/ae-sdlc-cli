@@ -435,14 +435,27 @@ def test_related_issues_are_separate_from_blockers(fake, backend):
     assert [i.id for i in backend.get_related(b.id)] == [a.id]
 
 
-def test_missing_links_response_is_not_read_as_no_dependencies(fake, backend):
-    item = backend.create(spec())
+def _without_links(fake, replacement=None):
     original = fake.tool_getJiraIssue
     def stripped(issueIdOrKey, view):
         data = original(issueIdOrKey, view)
         del data["fields"]["issuelinks"]
+        if replacement is not None:
+            data["fields"]["issuelinks"] = replacement
         return data
     fake.tool_getJiraIssue = stripped
+
+
+def test_omitted_links_field_means_no_dependencies(fake, backend):
+    item = backend.create(spec())
+    _without_links(fake)  # Atlassian's MCP server omits empty fields
+    got = backend.get(item.id)
+    assert got.dependencies == [] and got.related_ids == []
+
+
+def test_malformed_links_response_is_not_read_as_no_dependencies(fake, backend):
+    item = backend.create(spec())
+    _without_links(fake, replacement="oops")
     with pytest.raises(Exception, match="issue links"):
         backend.get(item.id)
 
