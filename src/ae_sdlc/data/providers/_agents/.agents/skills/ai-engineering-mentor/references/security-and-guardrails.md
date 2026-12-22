@@ -21,12 +21,14 @@ bad proposals; they don't replace enforcement.
    The prompt is never the only chokepoint.
 5. **Indirect injection** (poisoned RAG documents, fetched web content, MCP output) needs
    retrieval-stage and output-stage defenses — input-only classifiers miss it.
+
 ## Data protection
 
 - PII detection and redaction before logging, before third-party calls, and in evaluation
   traces.
 - Data residency; retention limits; audit logs of tool actions.
 - Permission-aware retrieval (see `retrieval-engineering.md`).
+
 ## Verifying guardrails
 
 - Enforcement (layers 3–4, permissions): deterministic tests with malformed, unauthorized and
@@ -36,6 +38,7 @@ bad proposals; they don't replace enforcement.
 - A guardrail classifier that is unreachable fails closed (deny or escalate).
 - Zero observed bypasses in a sample is not a guarantee; critical bypasses are investigated
   individually.
+
 ## OWASP LLM Top 10
 
 Map discussions to the relevant categories: prompt injection, sensitive information disclosure,

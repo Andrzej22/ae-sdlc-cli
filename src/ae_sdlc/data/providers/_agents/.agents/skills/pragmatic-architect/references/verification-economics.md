@@ -15,6 +15,7 @@ project has no verification policy.
    something expensive (a full integration environment, paid external calls).
 3. **This skill's contribution** is choosing *which evidence matters* for the behavior at risk
    (invariants, contracts, races), not how many gates a pipeline has.
+
 ## 2. Choosing evidence
 
 - Select by behavioral impact, risk, affected contracts and project maturity.
@@ -26,6 +27,7 @@ project has no verification policy.
   adequately protected.
 - Test observable behavior and stable contracts, not incidental implementation details.
 - Property-based and concurrency tests only where they address a real invariant or race risk.
+
 Typical proportions (a guide, not a table to fill in):
 
 | Change | Usually enough |
@@ -72,6 +74,7 @@ an instruction to modify code blindly.
    likely cause and what decision is needed. Never end with only "tests are failing".
 7. **Unattended runs** never wait for an answer: take the most conservative default, tag it
    [assumed], continue, and list the question in the summary with the default used.
+
 ## 5. Boundaries between kinds of verification
 
 - **Implementation verification** — proves the change does what was asked (unit/contract tests,
@@ -80,6 +83,7 @@ an instruction to modify code blindly.
   environment.
 - **Release qualification** — proves readiness for production (full suites, load, security
   scans, model requalification).
+
 A local change does not imply the full-system verification. Integration validation and release
 qualification run when the project's policy, the user or the risk of the change requires them —
 not automatically by this skill.
@@ -92,6 +96,7 @@ not automatically by this skill.
 - Stop when sufficient evidence is established or the remediation budget is exhausted.
 - Do not add tests, abstractions, review phases or documentation without a concrete
   engineering justification.
+
 ## 7. Signs of over-verification (cut these)
 
 - Running the full suite after each small edit when the policy asks for it once at the end.
@@ -99,6 +104,7 @@ not automatically by this skill.
 - A baseline run of everything before touching code.
 - Re-running unchanged checks "to be sure" with no new information.
 - A gate or table whose cells all say "n/a".
+
 ## 8. Signs of under-verification (do not cut these)
 
 - Claiming "covered by existing tests" without naming one.

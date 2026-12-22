@@ -9,6 +9,7 @@ Library capabilities and versions move fast — verify before recommending.
   (mid-stream interrupts, voice, collaborative sessions) or infrastructure mishandles
   long-lived SSE connections.
 - Probe: *"What happens on a dropped connection mid-stream — resume, replay or lose the tail?"*
+
 ## Libraries
 
 - **Vercel AI SDK** (`ai` + `@ai-sdk/react`, `useChat` / `streamText`) — widely used for
@@ -23,6 +24,7 @@ Library capabilities and versions move fast — verify before recommending.
 - **Chainlit** — Python-native, no separate frontend; fits Python-only teams.
 - **LibreChat, Chatbot UI** — ready-made shells when the deliverable is a deployable app, not a
   library.
+
 ## Generative UI
 
 - Streaming structured/component data, not just text tokens, so the frontend renders tables,
@@ -30,6 +32,7 @@ Library capabilities and versions move fast — verify before recommending.
   streaming.
 - Ask: *"Is the frontend rendering markdown, or rendering typed structured events?"* Typed
   events can be contract-tested without a model; rendered markdown can't.
+
 ## Failure modes to probe
 
 - Token-by-token render performance and backpressure on fast models.
@@ -40,6 +43,7 @@ Library capabilities and versions move fast — verify before recommending.
   during a hung tool call.
 - Message persistence and thread resumption across reloads and network drops.
 - Markdown and code-block rendering without flicker as partial tokens arrive.
+
 ## Verifying the frontend
 
 - Stream handling, state transitions and rendering of recorded event streams are deterministic:
