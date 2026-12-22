@@ -4,10 +4,10 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
-import subprocess
 from pathlib import Path
 
 from .backend import WorkConfigError
+from .process import run_command
 
 
 def _package_command(entrypoint: Path) -> list[str] | None:
@@ -27,7 +27,7 @@ def run_package_command(root: Path, entrypoint: Path, argv: list[str]) -> int:
         raise WorkConfigError("linear and jira backends need the installed ae-sdlc package: "
                               "install it with pipx or uv tool, or set AE_SDLC_BIN")
     try:
-        return subprocess.run([*command, "_work", "--root", str(root), *argv]).returncode
+        return run_command([*command, "_work", "--root", str(root), *argv])
     except OSError as exc:
         raise WorkConfigError(f"cannot run the installed ae-sdlc package: {exc}") from exc
 

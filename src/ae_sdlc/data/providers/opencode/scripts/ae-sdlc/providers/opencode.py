@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 from pathlib import Path
+
+from work.process import run_agent
 
 from . import ROOT
 from .telemetry import observed
 
 NAME = "opencode"
 LABEL = "opencode"
+STOPS_ON_TIMEOUT = True  # run_agent enforces the workflow\'s agent_timeout_seconds
 
 
 def check_cli() -> None:
@@ -54,8 +56,7 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
     cmd = ["opencode", "run", "--command", skill, prompt, "--format", "json", "--auto"]
     if model:
         cmd += ["--model", model]
-    proc = subprocess.run(cmd, cwd=ROOT, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, text=True)
+    proc = run_agent(cmd, cwd=ROOT)
     result = extract_structured(proc.stdout)
     if result is None and proc.returncode != 0:
         return proc.returncode, None

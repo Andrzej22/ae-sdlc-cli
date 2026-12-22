@@ -11,6 +11,11 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from work.config import atomic_write, render_toml
+from work.process import agent_timeout
+
+from .telemetry import take_last_record
+
+__all__ = ["agent_timeout", "take_last_record"]  # what the workflow runner needs besides the functions below
 
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = ROOT / ".ae-sdlc" / "manifest.json"

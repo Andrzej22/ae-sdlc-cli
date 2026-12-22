@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
 
 from . import __version__, installer
+from .work.process import run_command
 
 # Commands implemented by the ./ae-sdlc file that `init` writes into a repository.
 _PROJECT_COMMANDS = {
@@ -133,9 +133,9 @@ def _project_root(start: Path) -> Path:
 def _run_project(root: Path, argv: list[str]) -> int:
     script = root / "ae-sdlc"
     try:
-        return subprocess.run([str(script), *argv], cwd=root).returncode
+        return run_command([str(script), *argv], cwd=root)
     except PermissionError:
-        return subprocess.run([sys.executable, str(script), *argv], cwd=root).returncode
+        return run_command([sys.executable, str(script), *argv], cwd=root)
     except OSError as exc:
         raise SystemExit(f"ae-sdlc: cannot run {script}: {exc}") from exc
 
@@ -194,7 +194,11 @@ def main(argv: list[str] | None = None) -> int:
         area.add_argument("argv", nargs=argparse.REMAINDER)
 
     args = ap.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except KeyboardInterrupt:
+        print("\ninterrupted", file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":

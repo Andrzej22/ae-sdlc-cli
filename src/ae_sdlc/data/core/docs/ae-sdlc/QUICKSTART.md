@@ -105,7 +105,8 @@ variable declares isolation; it does not create it. Without a declaration the ru
 warns and continues by default. Set AE_SDLC_REQUIRE_SANDBOX=1 to opt into refusal.
 See [Security](SECURITY.md).
 Review the printed run_report path, checkpoint evidence and Git diff.
-The runner does not schedule itself, commit, push or open PRs.
+The runner does not schedule itself, push or open PRs. It commits only if you enable
+[one commit per spec](WORKFLOW_GUIDE.md#commit-each-accepted-spec).
 
 ## Next steps
 

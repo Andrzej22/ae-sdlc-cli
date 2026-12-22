@@ -71,7 +71,8 @@ code, phase (skill), requested model, input payload character lengths and report
 Claude records token categories, turns and provider-reported cost when present; Codex consumes
 the JSON turn.completed usage event without retaining its transcript. Other providers leave
 unsupported token metrics null. No raw prompts, source, tool output or secrets are written
-by telemetry. Only recognized work references are recorded.
+by telemetry. Only recognized work references are recorded. The workflow report repeats the
+usage per spec and in total.
 
 Normalized input_tokens includes cached reads and, for Claude, cache writes. Uncached input
 includes cache writes; it is not a billing calculation. A missing metric is null, not zero.

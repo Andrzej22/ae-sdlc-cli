@@ -4,6 +4,8 @@ name = "nightly"
 max_specs = 10
 continue_on_failure = true
 parallelism = 1
+# Stop an agent run after this long; the spec ends BLOCKED. 0 means no limit.
+agent_timeout_seconds = 7200
 
 [selection]
 status = "READY"
@@ -20,6 +22,10 @@ required = false
 [remediation]
 mode = "report_only"
 max_attempts = 0
+
+[commit]
+# true: one local commit per accepted spec, on the checked-out branch. Needs a clean tree. Never pushes.
+per_spec = false
 
 [comments]
 limit = 20
