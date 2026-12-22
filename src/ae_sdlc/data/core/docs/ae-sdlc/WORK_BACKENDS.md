@@ -104,8 +104,8 @@ A `workflow` run starts one fresh agent per eligible spec, in dependency order, 
 | Situation | Command | Effect |
 | --- | --- | --- |
 | The run finished but the tracker update failed (`pending_updates` in the report) | `ae-sdlc work recover [ID]` | Finishes the status and comments. Starts no agent |
-| A spec ended `BLOCKED` and the cause is resolved | Move the issue to the `READY` status in the tracker, or `ae-sdlc work recover ID --requeue` | Back to `READY`, so that the next run picks it up |
-| A crash left a spec `IN_PROGRESS` | `ae-sdlc work recover ID --requeue` | Same. Check the working tree first |
+| A spec ended `BLOCKED` and the cause is resolved | `ae-sdlc unblock ID`, or move the issue to the `READY` status in the tracker | Back to `READY`, so that the next run picks it up |
+| A crash left a spec `IN_PROGRESS` | `ae-sdlc work recover ID --requeue` | Back to `READY`. Check the working tree first |
 | `prepare-work` failed part-way | Publish the same document again | Existing work is reused, not duplicated |
 
 Nothing repeats a spec automatically. A failed run has a blocker that starts with `Execution failed:`, and a product question has the agent's own reason.
@@ -128,6 +128,7 @@ If `remote_edits` in the report lists a spec, someone changed it while its agent
 ae-sdlc backend show                 # active backend and settings
 ae-sdlc backend doctor               # credential source, reachability, required tools, mapping
 ae-sdlc status --blocked             # blocked work and reasons
+ae-sdlc unblock ID                   # BLOCKED -> READY, once the cause is resolved
 ae-sdlc work get ID                  # one item as JSON
 ae-sdlc work recover                 # finish owed updates and list what remains
 ```

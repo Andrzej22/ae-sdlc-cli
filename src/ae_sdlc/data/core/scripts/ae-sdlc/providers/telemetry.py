@@ -15,6 +15,19 @@ from pathlib import Path
 from work.config import atomic_write
 
 _usage: ContextVar[dict | None] = ContextVar("provider_usage", default=None)
+_last_record: dict | None = None
+
+
+def _remember(record: dict) -> None:
+    global _last_record
+    _last_record = record
+
+
+def take_last_record() -> dict | None:
+    """Return the record of the latest adapter run once, so that a run without one never reports another's usage."""
+    global _last_record
+    record, _last_record = _last_record, None
+    return record
 
 
 def count(value: object) -> int | None:
@@ -111,6 +124,7 @@ def observed(provider: str, root):
                 }
                 record.update(_usage.get() or {})
                 _usage.reset(token)
+                _remember(record)
                 try:
                     directory = Path(root()) / ".ae-sdlc-runtime" / "telemetry"
                     directory.mkdir(parents=True, exist_ok=True)

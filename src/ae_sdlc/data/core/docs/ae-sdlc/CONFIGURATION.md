@@ -110,6 +110,7 @@ Keep the shipped nightly.toml even if you add others (the install validator expe
 | max_specs | 10 | Maximum selected spec attempts per invocation, including unsuccessful claims. Positive integer; --max-specs N overrides it. |
 | continue_on_failure | true | Continue after an unsuccessful spec only if the runner can verify its working tree is unchanged; failed verification stops the run. |
 | parallelism | 1 | Only 1 is supported. |
+| agent_timeout_seconds | 7200 | Limit for one agent run, in whole seconds. The agent and its child processes are stopped and the spec ends BLOCKED. 0 disables it. A profile without the key also gets 7200. Put it above the first table. |
 | selection.status | READY | Select prepared specs. Keep READY; other status values are not a supported operational way to bypass readiness. |
 | batch.size | 4 | Successful specs per checkpoint; omit to use validation.max_specs_per_batch. |
 | batch.validate_on_completion | true | Validate a full batch when validation is enabled. |
@@ -118,6 +119,7 @@ Keep the shipped nightly.toml even if you add others (the install validator expe
 | qualification.required | false | When qualification is due, a missing or unsuccessful qualification fails the run if true. |
 | remediation.mode | report_only | Only report_only is supported. |
 | remediation.max_attempts | 0 | Only 0 is supported; no automatic remediation sessions. |
+| commit.per_spec | false | Commit each accepted spec on the checked-out branch. See [Commits](WORKFLOW_GUIDE.md#commit-each-accepted-spec). |
 | comments.limit | 20 | Recent tracker comments fetched; local has none. |
 | comments.max_chars | 2000 | Character cap per comment body. |
 | comments.max_total_chars | 12000 | Aggregate character cap for comment bodies, including truncation markers. |
@@ -201,6 +203,19 @@ no implementation checks are needed. Current runtime treats undeclared checks as
 not required for compatibility; explicit declarations are preferred for new specs.
 Never set both a nonempty required_checks list and not_required.
 
+A spec can also carry an advisory estimate of implementation difficulty:
+
+```yaml
+complexity: medium
+```
+
+Values are easy, medium or hard. prepare-work suggests one; edit it freely. status shows it and
+work get returns it in the item's metadata, so you can choose a provider, --model or effort yourself.
+It is a recommendation only: it never affects spec selection, order, gates, required
+checks, results or the requested model. The run report repeats it next to the usage of that spec. A missing value is fine. An unrecognized value in a file is
+ignored on read, while work publish rejects it. On Linear and Jira it is the description line
+`ae-sdlc-complexity: medium`.
+
 An epic can declare exit_requirements: ["validation", "qualification"] if it must
 remain open until current evidence exists as well as all specs being DONE.
 Remote backends encode these fields as description markers and dependencies as
@@ -226,8 +241,8 @@ described in [Work backends](WORK_BACKENDS.md) and [Security](SECURITY.md).
 
 ## Not implemented
 
-No automatic model routing, parallel spec execution, global workflow/agent timeout,
-hard token or USD budget, automatic retry, cron/daemon, automatic commit or PR
+No automatic model routing, parallel spec execution, time limit for a whole workflow,
+hard token or USD budget, automatic retry, cron/daemon, automatic push or PR
 creation, per-profile check sets, or TOML subagent policy. Native subagents are
 optional under project/provider policy; AE-SDLC does not impose a tool denylist or ban native extensions. See [Security](SECURITY.md).
 

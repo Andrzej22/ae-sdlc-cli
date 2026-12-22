@@ -46,7 +46,8 @@ AE_SDLC_SANDBOX=1 ae-sdlc --provider claude workflow nightly EPIC-001 --max-spec
 --max-specs overrides the configured maximum (use a positive integer). Omit it for the
 profile default; add --model with a provider-supported identifier if needed.
 The runner reads .ae-sdlc/workflows/nightly.toml. It processes eligible specs once per
-invocation. There is no global workflow timeout or auto-retry.
+invocation. Each agent run is limited by agent_timeout_seconds (two hours by default).
+There is no limit for the workflow as a whole and no auto-retry.
 The sandbox environment variable is an attestation, not an isolation mechanism.
 Without a declaration the runner warns and proceeds by default. Set
 AE_SDLC_REQUIRE_SANDBOX=1 to opt into refusal; the existing --allow-unsandboxed
@@ -62,6 +63,7 @@ Load profile, provider and backend; report isolation declaration, enforce opt-in
   -> pass authoritative spec, compact context and limits to a fresh coding session
   -> validate structured result and compare Git changes where available
   -> persist pending tracker update, then apply DONE / REVIEW / BLOCKED
+  -> commit the accepted spec when commit.per_spec is on
   -> after a full batch: checkpoint, scheduled validation, qualification if due
   -> repeat until no eligible spec, attempt limit or stopping condition
   -> close remaining batch and final qualification when due
@@ -80,11 +82,60 @@ An unavailable comparison is reported as unchecked, not independent proof.
 | Valid COMPLETED, exit 0, required evidence accepted | DONE, or REVIEW with an optional remote review mapping |
 | NEEDS_INPUT or BLOCKED | BLOCKED with the reason |
 | Failure, PARTIAL, invalid result, crash or missing required evidence | BLOCKED, recorded as failure |
+| Stopped by agent_timeout_seconds (exit code 124 in the report) | BLOCKED, recorded as failure |
+| Run interrupted (exit code 130 in the report) | BLOCKED, recorded as failure; the run stops |
 
 DONE means implementation complete in the working tree, not reviewed, committed,
-merged or qualified. The runner neither commits nor opens a PR.
+merged or qualified. The runner commits only with commit.per_spec, and never pushes or
+opens a PR.
 A human moves REVIEW to DONE. A completed epic needs all specs DONE and any declared
 exit_requirements satisfied. Independent specs still execute sequentially.
+
+## Time limit and interruption
+
+An agent that exceeds agent_timeout_seconds is stopped with every process it started. If it
+left the working tree unchanged, continue_on_failure lets the next spec run. Otherwise the
+run stops, as after any failure with partial edits.
+
+Ctrl-C, SIGTERM and SIGHUP stop the agent the same way. The spec becomes BLOCKED, the report
+gets interrupted = true, and the command exits with 130. Give a service manager or container
+at least 30 seconds between SIGTERM and SIGKILL, so that the runner can stop the agent and
+update the tracker. After SIGKILL or a power loss the spec stays IN_PROGRESS.
+
+Processes an agent leaves in the background, such as a development server, are stopped when
+that agent exits. A process that moved itself to another session is not.
+
+An adapter installed by an older version cannot enforce the limit. The runner then prints a
+warning and reports agent_timeout_seconds as null; merge the updated adapter to fix it.
+
+## Commit each accepted spec
+
+By default all specs of a run accumulate as uncommitted edits. To get one commit per spec:
+
+```toml
+[commit]
+per_spec = true
+```
+
+Check out the branch that should receive the commits before you start:
+
+```bash
+git switch -c nightly-epic-001
+```
+
+- The run refuses to start on a detached HEAD, without a Git identity, when
+  .ae-sdlc-runtime/ is not ignored, or with uncommitted changes. That includes specs just
+  written by prepare-work and statuses changed by work recover on the local backend.
+- A commit holds everything that changed in the project and is not ignored, also files the
+  agent did not list. Keep secrets and generated output in .gitignore.
+- The spec title becomes the subject, so title specs accordingly if a hook checks messages.
+- Hooks and signing apply. If git refuses, the run stops, the edits stay in the tree and the
+  report explains it under commit_error. The spec keeps the status its result earned.
+- Partial edits of a failed spec are never committed. Commit, stash or discard them before
+  the next run. On the local backend a status change without edits is committed on its own.
+- Nothing is pushed. An unattended commit is not a reviewed one.
+
+Because the tree is committed before each checkpoint, qualification can run in the same workflow.
 
 ## Dependency gates
 
@@ -122,6 +173,7 @@ name = "fast"
 max_specs = 3
 continue_on_failure = true
 parallelism = 1
+agent_timeout_seconds = 7200
 
 [selection]
 status = "READY"
@@ -138,6 +190,9 @@ required = false
 [remediation]
 mode = "report_only"
 max_attempts = 0
+
+[commit]
+per_spec = false
 
 [comments]
 limit = 10
@@ -156,6 +211,7 @@ name = "nightly"
 max_specs = 10
 continue_on_failure = true
 parallelism = 1
+agent_timeout_seconds = 7200
 
 [selection]
 status = "READY"
@@ -172,6 +228,9 @@ required = false
 [remediation]
 mode = "report_only"
 max_attempts = 0
+
+[commit]
+per_spec = false
 
 [comments]
 limit = 20
@@ -191,6 +250,7 @@ name = "careful"
 max_specs = 3
 continue_on_failure = false
 parallelism = 1
+agent_timeout_seconds = 7200
 
 [selection]
 status = "READY"
@@ -207,6 +267,9 @@ required = false
 [remediation]
 mode = "report_only"
 max_attempts = 0
+
+[commit]
+per_spec = false
 
 [comments]
 limit = 20
@@ -231,7 +294,7 @@ Qualification triggers:
 - workflow_end: qualify the last checkpoint at the end of the run.
 
 Qualification requires current passing validation AND a reachable Git HEAD whose tree
-matches the working tree. In ordinary unattended development the agent leaves uncommitted
+matches the working tree. Without commit.per_spec an unattended run leaves uncommitted
 edits, so qualification can remain pending. With required = true a missing/unsuccessful
 qualification when due fails the workflow. For a human-reviewed release path, prefer
 manual and perform the following after checking and committing the exact validated tree:
@@ -258,7 +321,9 @@ later workflow; completed specs are not repeated.
 | Situation | Action |
 | --- | --- |
 | Tracker update failed after implementation | ae-sdlc work recover; starts no coding agent |
-| Spec BLOCKED, cause resolved | ae-sdlc work recover ID --requeue |
+| Spec BLOCKED, cause resolved | ae-sdlc unblock ID |
+| Agent timed out or run interrupted | Inspect partial edits, then work recover ID --requeue; raise agent_timeout_seconds if the work needs longer |
+| commit_error in the report | Fix the cause and commit the edits yourself; the spec is not run again |
 | Crash left spec IN_PROGRESS | Inspect and reconcile partial edits, then explicitly requeue |
 | Current validation failed | Investigate logs, fix source or retry ae-sdlc validate-work --checkpoint ID as appropriate |
 | Current qualification failed | Investigate and explicitly retry ae-sdlc qualify-work --checkpoint ID |
@@ -276,8 +341,15 @@ Requeue does not reset the remediation counters.
 
 The printed run_report path identifies .ae-sdlc-runtime/runs/<run>/report.json.
 Inspect completed, blocked, failed, skipped, remote_edits, pending_updates,
-checkpoints, verification_owed, verification_failed, error and any tree_blocked field.
+checkpoints, verification_owed, verification_failed, error, commit_error, interrupted and
+any tree_blocked field.
 Raw structured agent results are stored per spec when available.
+Each finished spec has a usage object with provider, requested model, duration, tokens and
+provider-reported cost, plus its complexity if it has one. The top-level usage object sums
+all agent runs, including failed ones. A metric the provider does not report is null. When
+incomplete names a metric, some run did not report it and the sum is a lower bound. Claude
+reports tokens and cost, Codex reports tokens, the other providers only duration. An agent
+that was stopped usually reports neither.
 A nonzero exit signals failure (including verification or pending tracker updates).
 A zero exit is not proof every requested spec ran or every stage passed: inspect the
 report for blocked/skipped specs, pending/disabled stages and remaining READY work.

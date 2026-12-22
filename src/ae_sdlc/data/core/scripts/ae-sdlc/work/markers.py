@@ -1,4 +1,4 @@
-"""Machine-readable evidence requirements carried on a spec or an epic.
+"""Machine-readable evidence requirements, and the advisory complexity, carried on a spec or an epic.
 
 Local files keep them in frontmatter. Linear and Jira have no extra fields, so the same facts travel
 as plain lines in the description and are copied into WorkItem.metadata on read. The lines stay in
@@ -8,14 +8,15 @@ from __future__ import annotations
 
 import re
 
-from .models import DEPENDENCY_GATES, EXIT_REQUIREMENTS
+from .models import COMPLEXITIES, DEPENDENCY_GATES, EXIT_REQUIREMENTS
 
 CHECK_ID = re.compile(r"^[A-Za-z0-9_.-]+$")
 _GATE = re.compile(r"^ae-sdlc-dependency-gate:\s*(implementation|validation|qualification)\s*$", re.MULTILINE)
 _EXIT = re.compile(r"^ae-sdlc-exit-requirements:\s*([a-z]+(?:\s*,\s*[a-z]+)*)\s*$", re.MULTILINE)
 _REQUIRED = re.compile(r"^ae-sdlc-required-checks:\s*(.*?)\s*$", re.MULTILINE)
 _NOT_REQUIRED = re.compile(r"^ae-sdlc-implementation-verification:\s*not_required\s*$", re.MULTILINE)
-_EVIDENCE_LINES = (_GATE, _EXIT, _REQUIRED, _NOT_REQUIRED)
+_COMPLEXITY = re.compile(r"^ae-sdlc-complexity:\s*(easy|medium|hard)\s*$", re.MULTILINE)
+_EVIDENCE_LINES = (_GATE, _EXIT, _REQUIRED, _NOT_REQUIRED, _COMPLEXITY)
 
 
 def check_ids(value: object) -> list[str]:
@@ -33,7 +34,7 @@ def check_ids(value: object) -> list[str]:
 
 
 def evidence_from_text(description: str) -> dict:
-    """Return dependency_gate, exit_requirements, and implementation evidence found in description lines."""
+    """Return dependency_gate, exit_requirements, implementation evidence, and complexity found in description lines."""
     found: dict = {}
     gate = _GATE.search(description or "")
     if gate:
@@ -48,11 +49,14 @@ def evidence_from_text(description: str) -> dict:
         found["required_checks"] = ids
     if _NOT_REQUIRED.search(description or ""):
         found["implementation_verification"] = "not_required"
+    if complexity := _COMPLEXITY.search(description or ""):
+        found["complexity"] = complexity.group(1)
     return found
 
 
 def embed_evidence(description: str, *, gate: str | None = None, exits: list[str] | None = None,
-                   required_checks: list[str] | None = None, implementation_verification: str | None = None) -> str:
+                   required_checks: list[str] | None = None, implementation_verification: str | None = None,
+                   complexity: str | None = None) -> str:
     """Replace any previous evidence lines with the ones this publish is setting."""
     text = description or ""
     for pattern in _EVIDENCE_LINES:
@@ -69,6 +73,8 @@ def embed_evidence(description: str, *, gate: str | None = None, exits: list[str
         lines.append("ae-sdlc-required-checks: " + ", ".join(ids))
     if implementation_verification == "not_required":
         lines.append("ae-sdlc-implementation-verification: not_required")
+    if complexity in COMPLEXITIES:
+        lines.append(f"ae-sdlc-complexity: {complexity}")
     if not lines:
         return text
     return text + "\n\n" + "\n".join(lines) + "\n"
@@ -94,4 +100,7 @@ def metadata_evidence(metadata: dict, description: str) -> dict:
     flag = metadata.get("implementation_verification") or found.get("implementation_verification")
     if flag == "not_required":
         extra["implementation_verification"] = "not_required"
+    complexity = metadata.get("complexity") or found.get("complexity")
+    if complexity in COMPLEXITIES:
+        extra["complexity"] = complexity
     return extra

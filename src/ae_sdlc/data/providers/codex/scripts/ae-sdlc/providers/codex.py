@@ -3,15 +3,17 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
+
+from work.process import run_agent
 
 from . import ROOT
 from .telemetry import observed, capture_codex_event
 
 NAME = "codex"
 LABEL = "Codex"
+STOPS_ON_TIMEOUT = True  # run_agent enforces the workflow\'s agent_timeout_seconds
 
 
 def check_cli() -> None:
@@ -42,17 +44,15 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
     cmd.append(f"${skill} {args}\n\n{tail}")
     # Stream event lines without retaining a potentially large transcript; the final
     # structured result still comes exclusively from the output-schema file.
-    with subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, text=True) as proc:
-        if proc.stdout is not None:
-            for line in proc.stdout:
-                capture_codex_event(line)
-        rc = proc.wait()
     result = None
-    if out.exists():
-        try:
-            result = json.loads(out.read_text(encoding="utf-8"))
-        except Exception:
-            result = None
+    try:
+        rc = run_agent(cmd, cwd=ROOT, on_line=capture_codex_event).returncode
+        if out.exists():
+            try:
+                result = json.loads(out.read_text(encoding="utf-8"))
+            except Exception:
+                result = None
+    finally:
         out.unlink(missing_ok=True)
     return rc, result
 

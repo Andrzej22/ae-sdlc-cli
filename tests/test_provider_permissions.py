@@ -19,7 +19,7 @@ def test_claude_headless_allows_web_tools(project, load_store, monkeypatch):
         calls.append(cmd)
         return SimpleNamespace(returncode=0, stdout=json.dumps({"structured_output": {"status": "COMPLETED"}}))
 
-    monkeypatch.setattr(claude.subprocess, "run", fake_run)
+    monkeypatch.setattr(claude, "run_agent", fake_run)
     for background in (False, True):
         assert claude.run("execute-work", "SPEC-001", "", schema, None, background) == (
             0, {"status": "COMPLETED"})
@@ -44,7 +44,7 @@ def test_opencode_background_preserves_project_permission_environment(project, l
         event = {"type": "text", "part": {"type": "text", "text": '{"status":"COMPLETED"}'}}
         return SimpleNamespace(returncode=0, stdout=json.dumps(event))
 
-    monkeypatch.setattr(opencode.subprocess, "run", fake_run)
+    monkeypatch.setattr(opencode, "run_agent", fake_run)
     for background in (False, True):
         assert opencode.run("execute-work", "SPEC-001", "", schema, None, background) == (
             0, {"status": "COMPLETED"})

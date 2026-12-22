@@ -206,6 +206,42 @@ def test_publish_stores_required_checks_and_keeps_them_on_a_later_edit(project):
     assert "Revised." in item["description"]
 
 
+def test_publish_stores_complexity_and_keeps_it_on_a_later_edit(project):
+    doc = {"specs": [{"title": "API", "description": BODY, "status": "READY", "complexity": "hard"}]}
+    spec = work(project, "publish", "--json-stdin", stdin=json.dumps(doc))[1]["specs"][0]
+    text = Path(spec["path"]).read_text(encoding="utf-8")
+    assert "\ncomplexity: hard\n" in text and "ae-sdlc-complexity" not in text
+    edited = {"specs": [{"id": spec["id"], "description": "## Goal\n\nRevised.\n"}]}
+    assert work(project, "publish", "--json-stdin", stdin=json.dumps(edited))[0] == 0
+    assert work(project, "get", spec["id"])[1]["item"]["metadata"]["complexity"] == "hard"
+    changed = {"specs": [{"id": spec["id"], "complexity": "easy"}]}
+    assert work(project, "publish", "--json-stdin", stdin=json.dumps(changed))[0] == 0
+    item = work(project, "get", spec["id"])[1]["item"]
+    assert item["metadata"]["complexity"] == "easy" and "Revised." in item["description"]
+
+
+@pytest.mark.parametrize("doc", [
+    {"specs": [{"title": "API", "description": BODY, "complexity": "huge"}]},
+    {"specs": [{"title": "API", "description": BODY, "complexity": ["easy"]}]},
+    {"epic": {"title": "Billing", "description": BODY, "complexity": "easy"}},
+])
+def test_publish_rejects_a_bad_complexity_before_writing(project, doc):
+    before = sorted((project / "docs" / "product").rglob("*"))
+    rc, out = work(project, "publish", "--json-stdin", stdin=json.dumps(doc))
+    assert rc == 2 and "complexity" in json.dumps(out)
+    assert sorted((project / "docs" / "product").rglob("*")) == before
+
+
+@pytest.mark.parametrize("extra, shown", [("", None), ("complexity: hard", "hard"), ("complexity: huge", None),
+                                          ('complexity: ["easy"]', None)])
+def test_complexity_is_advisory_and_never_affects_eligibility(project, extra, shown):
+    write_spec(project, "SPEC-001", extra=extra)
+    assert work(project, "get", "SPEC-001")[1]["item"]["metadata"].get("complexity") == shown
+    listed = work(project, "list", "SPEC-001", "--status", "READY", "--eligible")[1]
+    assert "SPEC-001" in json.dumps(listed)
+    assert work(project, "start", "SPEC-001")[0] == 0
+
+
 def test_finish_blocks_completed_when_a_required_check_is_missing(project):
     write_spec(project, "SPEC-001", extra='required_checks: ["authorization-invariant"]')
     work(project, "start", "SPEC-001")
@@ -349,10 +385,12 @@ def test_remote_lifecycle_never_touches_docs_product(linear, capsys, monkeypatch
            "specs": [{"ref": "a", "title": "API", "description": BODY, "status": "READY",
                       "implementation_verification": "not_required"},
                      {"ref": "b", "title": "UI", "description": BODY, "status": "READY", "depends_on": ["a"],
-                      "implementation_verification": "not_required"}]}
+                      "implementation_verification": "not_required", "complexity": "hard"}]}
     rc, out = remote(project, capsys, monkeypatch, "publish", "--json-stdin", stdin=json.dumps(doc))
     assert rc == 0 and out["epic"]["url"]
     first, second = (s["id"] for s in out["specs"])
+    item = remote(project, capsys, monkeypatch, "get", second)[1]["item"]
+    assert item["metadata"]["complexity"] == "hard" and "ae-sdlc-complexity: hard" in item["description"]
 
     rc, again = remote(project, capsys, monkeypatch, "publish", "--json-stdin", stdin=json.dumps(doc))
     assert rc == 0 and [s["id"] for s in again["specs"]] == [first, second] and all(s["reused"] for s in again["specs"])
@@ -568,6 +606,39 @@ def test_requeue_moves_a_blocked_spec_back_to_ready(project):
     write_spec(project, "SPEC-001", status="BLOCKED", extra="blocker: why")
     rc, out = work(project, "recover", "SPEC-001", "--requeue")
     assert rc == 0 and out["requeued"]["status"] == "READY" and status_of(project, "SPEC-001") == "READY"
+
+
+def test_unblock_moves_a_blocked_spec_to_ready_and_clears_the_blocker(project):
+    write_spec(project, "SPEC-001", status="BLOCKED", extra="blocker: why")
+    done = subprocess.run([sys.executable, str(project / "ae-sdlc"), "unblock", "SPEC-001"],
+                          capture_output=True, text=True, cwd=project)
+    out = json.loads(done.stdout)
+    assert done.returncode == 0 and out["unblocked"]["status"] == "READY" and out["unblocked"]["blocker"] is None
+    assert status_of(project, "SPEC-001") == "READY"
+
+
+@pytest.mark.parametrize("status", ["DRAFT", "READY", "IN_PROGRESS", "DONE"])
+def test_unblock_refuses_a_spec_that_is_not_blocked(project, status):
+    write_spec(project, "SPEC-001", status=status)
+    rc, out = work(project, "unblock", "SPEC-001")
+    assert rc == 5 and "only a BLOCKED spec" in out["error"]["message"]
+    assert status_of(project, "SPEC-001") == status
+
+
+def test_unblock_removes_the_blocked_label_on_a_remote_backend(linear, capsys, monkeypatch):
+    project, _ = linear
+    doc = json.dumps({"specs": [{"title": "One", "description": BODY, "status": "READY"}]})
+    spec_id = remote(project, capsys, monkeypatch, "publish", "--json-stdin", stdin=doc)[1]["specs"][0]["id"]
+    remote(project, capsys, monkeypatch, "start", spec_id)
+    blocked = json.dumps({"status": "BLOCKED", "blockers": ["which plan?"]})
+    rc, out = remote(project, capsys, monkeypatch, "finish", spec_id, "--result-stdin", stdin=blocked)
+    assert rc == 0 and out["status"] == "BLOCKED"
+    assert "ae-sdlc-blocked-in-progress" in remote(project, capsys, monkeypatch, "get", spec_id)[1]["item"]["metadata"]["labels"]
+
+    rc, out = remote(project, capsys, monkeypatch, "unblock", spec_id)
+    assert rc == 0 and out["unblocked"]["status"] == "READY"
+    labels = remote(project, capsys, monkeypatch, "get", spec_id)[1]["item"]["metadata"]["labels"]
+    assert not {"ae-sdlc-blocked", "ae-sdlc-blocked-in-progress"} & set(labels)
 
 
 def test_start_refuses_a_spec_with_an_owed_update(project):

@@ -10,13 +10,14 @@ from typing import Any
 
 from .backend import InvalidInput, InvalidTransition, WorkBackend, WorkBackendError
 from .markers import CHECK_ID, embed_evidence
-from .models import DEPENDENCY_GATES, EXIT_REQUIREMENTS, Status, WorkItem
+from .models import COMPLEXITIES, DEPENDENCY_GATES, EXIT_REQUIREMENTS, Status, WorkItem
 
 _COMMON_KEYS = {"id", "title", "description", "status", "expected_revision"}
 _EPIC_KEYS = _COMMON_KEYS | {"exit_requirements"}
-_SPEC_KEYS = _COMMON_KEYS | {"ref", "depends_on", "dependency_gate", "required_checks", "implementation_verification"}
+_SPEC_KEYS = _COMMON_KEYS | {"ref", "depends_on", "dependency_gate", "required_checks", "implementation_verification",
+                             "complexity"}
 _TEXT_SKIP = {"depends_on", "dependency_gate", "exit_requirements", "required_checks", "implementation_verification"}
-_EVIDENCE_KEYS = ("dependency_gate", "exit_requirements", "required_checks", "implementation_verification")
+_EVIDENCE_KEYS = ("dependency_gate", "exit_requirements", "required_checks", "implementation_verification", "complexity")
 _PUBLISHABLE = {Status.DRAFT, Status.READY}
 _REOPENABLE = {Status.DRAFT, Status.READY, Status.BLOCKED}
 
@@ -70,6 +71,7 @@ def _validated(doc: Any) -> tuple[dict | None, list[dict], list[str]]:
             _strings(spec["depends_on"], f"specs[{i}].depends_on")
         _optional_gate(spec, f"specs[{i}]")
         _optional_verification(spec, f"specs[{i}]")
+        _optional_complexity(spec, f"specs[{i}]")
     if epic is not None:
         _optional_exits(epic, "epic")
     return epic, specs, _strings(doc.get("blocking_questions", []), "blocking_questions")
@@ -116,6 +118,11 @@ def _optional_verification(entry: dict, where: str) -> None:
         raise InvalidInput(f"{where}: implementation_verification must be not_required")
 
 
+def _optional_complexity(entry: dict, where: str) -> None:
+    if entry.get("complexity") is not None and entry["complexity"] not in COMPLEXITIES:
+        raise InvalidInput(f"{where}: complexity must be easy, medium, or hard")
+
+
 def _optional_exits(entry: dict, where: str) -> None:
     if "exit_requirements" not in entry:
         return
@@ -139,6 +146,8 @@ def _evidence(entry: dict, fallback: str | None) -> tuple[str | None, dict]:
         metadata["required_checks"] = list(checks)
     if flag := entry.get("implementation_verification"):
         metadata["implementation_verification"] = flag
+    if complexity := entry.get("complexity"):
+        metadata["complexity"] = complexity
     source = entry.get("description")
     if source is None:
         source = fallback
@@ -150,6 +159,7 @@ def _embed(description: str, metadata: dict) -> str:
         description, gate=metadata.get("dependency_gate"), exits=metadata.get("exit_requirements"),
         required_checks=metadata.get("required_checks"),
         implementation_verification=metadata.get("implementation_verification"),
+        complexity=metadata.get("complexity"),
     )
 
 

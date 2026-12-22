@@ -8,10 +8,12 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
 import tomllib
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from itertools import count
 from pathlib import Path
@@ -26,19 +28,23 @@ from . import worktree
 from .checkpoints import (
     checkpoint_batch, latest_checkpoint, mark_stale, policy_is_untrusted, rerun_stage, same_content, source_identity,
 )
+from .commits import CommitError, RunCommits
 from .pending import PendingUpdates, runner_lock
+from .process import interruptible
 from .remediation import implementation_budget, record_implementation_rounds
 from .result import (
     ExpectedEvidence, InvalidResult, apply_implementation_checks, expected_evidence, failed_result,
     parse_execute_result, verify_changes,
 )
 from .service import ExecutionContext, FinishedExecution, WorkService, decide_outcome
+from .usage import run_usage, total_usage
 from .verification_policy import load_policy
 
 OpenService = Callable[[], ContextManager[WorkService]]
 
 DEFAULT_COMMENT_LIMIT = 20
 DEFAULT_COMMENT_CHARS = 2000
+DEFAULT_AGENT_TIMEOUT = 7200  # applies to workflow files written before the setting existed
 _MAX_FINDINGS = 5
 _MAX_FINDING_CHARS = 4000
 _MAX_LISTED_FILES = 20
@@ -142,6 +148,7 @@ _TRIGGERS = frozenset({"manual", "batch_end", "workflow_end"})
 _BATCH_KEYS = frozenset({"size", "validate_on_completion", "validate_final_partial_batch"})
 _QUALIFICATION_KEYS = frozenset({"trigger", "required"})
 _REMEDIATION_KEYS = frozenset({"mode", "max_attempts"})
+_COMMIT_KEYS = frozenset({"per_spec"})
 
 
 @dataclass
@@ -174,6 +181,8 @@ class _Settings:
     batch: _BatchSettings = field(default_factory=_BatchSettings)
     qualification: _QualificationSettings = field(default_factory=_QualificationSettings)
     comment_total_chars: int = DEFAULT_COMMENT_TOTAL_CHARS
+    agent_timeout: int = DEFAULT_AGENT_TIMEOUT  # seconds; 0 disables the limit
+    commit_per_spec: bool = False
 
 
 @dataclass
@@ -188,6 +197,11 @@ class _Run:
     run_dir: Path
     report: dict
     pending: PendingUpdates
+    limit_agent: Callable[[], ContextManager[None]] = nullcontext
+    take_usage: Callable[[], dict | None] = lambda: None
+    commits: RunCommits | None = None
+    usage: dict[str, dict] = field(default_factory=dict)  # by spec; each spec runs at most once
+    interrupted: bool = False
     attempted: set[str] = field(default_factory=set)
     batch: list[str] = field(default_factory=list)
     accepted: list[str] = field(default_factory=list)
@@ -217,11 +231,24 @@ class _Run:
         evidence_line = _evidence_line(expected_evidence(context.item.metadata))
         tail = "\n\n".join(part for part in (self.background_tail, budget_line, evidence_line, extra) if part)
         before = worktree.snapshot(self.root)
+        self.take_usage()  # drop anything recorded before this run
+        timed_out = False
         try:
-            rc, raw = self.adapter.run("execute-work", spec_id, tail, self.schema, self.settings.model, background=True)
+            with self.limit_agent():
+                rc, raw = self.adapter.run("execute-work", spec_id, tail, self.schema, self.settings.model, background=True)
         except OSError as exc:
             return 126, failed_result(f"{self.provider} could not start: {exc}"), None
+        except subprocess.TimeoutExpired:
+            rc, raw, timed_out = 124, None, True
+        finally:
+            self.usage[spec_id] = run_usage(self.take_usage(), self.provider, self.settings.model)
+            self.report["usage"] = total_usage(list(self.usage.values()))
         actual = worktree.changed_paths(self.root, before, worktree.snapshot(self.root))
+        if timed_out:
+            reason = f"{self.provider} was stopped after agent_timeout_seconds={self.settings.agent_timeout}"
+            # Compared all the same: a run that left the tree untouched need not stop the next spec.
+            result, verification = verify_changes(failed_result(reason), actual, lambda p: False, self.root)
+            return rc, result, verification.report()
         if raw is None:
             return rc, failed_result(f"{self.provider} exited {rc}", "No structured result produced."), None
         # The raw output is kept as the agent sent it, for debugging a rejected result.
@@ -278,6 +305,7 @@ class _Run:
         self._note_remote_edit(context.item)
         refused, error = self._settle(update)
         if error is not None:
+            self._commit_outcome(context, finished, verification, self.report["pending_updates"][-1])
             return False
         entry: dict[str, Any] = {"id": spec_id}
         if finished.disposition == "completed":
@@ -294,8 +322,34 @@ class _Run:
                 self.owed.append({"id": spec_id, "stages": result["pending_stages"]})
         if dropped or refused:
             entry["dropped_comments"] = [*dropped, *refused]
+        if complexity := context.item.metadata.get("complexity"):
+            entry["complexity"] = complexity
+        entry["usage"] = self.usage.get(spec_id)
         self.report[finished.disposition].append(entry)
+        self._commit_outcome(context, finished, verification, entry)
         return finished.disposition == "completed"
+
+    def _commit_outcome(self, context: ExecutionContext, finished: FinishedExecution, verification: dict | None,
+                        entry: dict) -> None:
+        """Commit accepted work. A stopped spec commits only its own status, and only if the agent changed nothing."""
+        item = context.item
+        if finished.disposition == "completed":
+            self._commit(entry, f"{item.id}: {item.title or 'implemented'}", finished.detail or "")
+        elif "path" in item.metadata and verification and verification.get("checked") and not verification["actual_changes"]:
+            self._commit(entry, f"{item.id}: {finished.target}", finished.detail or "", item.metadata["path"])
+
+    def _commit(self, entry: dict, subject: str, body: str = "", path: str | None = None) -> None:
+        if self.commits is None or self.report["commit_error"]:
+            return
+        try:
+            sha = self.commits.commit(subject, f"{body}\n\nAE-SDLC-Run: {self.run_dir.name}", path)
+        except CommitError as exc:
+            self.report["commit_error"] = {"id": entry["id"], "message": str(exc)}
+            print(f"error: {entry['id']} could not be committed; its changes are still in the working tree: {exc}",
+                  file=sys.stderr)
+            return
+        if sha:
+            entry["commit"] = sha
 
     def _claim(self, service: WorkService, spec: Any) -> ExecutionContext | None:
         try:
@@ -325,8 +379,15 @@ class _Run:
                 if self.report["failed"] and not self.settings.continue_on_failure:
                     return
                 continue
-            rc, result, verification = self._launch(spec.id, context)
+            try:
+                rc, result, verification = self._launch(spec.id, context)
+            except KeyboardInterrupt as exc:
+                self.interrupted = True
+                rc, verification = 130, None
+                result = failed_result(f"the run was interrupted ({exc})" if str(exc) else "the run was interrupted")
             succeeded = self._finish(context, rc, result, verification)
+            if self.interrupted:
+                return
             if succeeded:
                 self.batch.append(spec.id)
                 self.accepted.append(spec.id)
@@ -334,7 +395,7 @@ class _Run:
                     if not self.close_batch(final=False):
                         return
             self.save_report()
-            if not succeeded and not self._may_continue(verification):
+            if self.report["commit_error"] or (not succeeded and not self._may_continue(verification)):
                 return
 
     def _batch_size(self) -> int:
@@ -501,6 +562,8 @@ class _Run:
             self.pending.save(update)
             if self._settle(update)[1] is None:
                 self.report["epic"]["status"] = Status.DONE
+                if "path" in epic.metadata:
+                    self._commit(self.report["epic"], f"{epic.id}: {Status.DONE}", path=epic.metadata["path"])
 
     def note_left_over_specs(self) -> None:
         with self.open_service() as service:
@@ -547,7 +610,24 @@ def _load_settings(root: Path, args: argparse.Namespace) -> _Settings:
         comment_total_chars=int(comments.get("max_total_chars", DEFAULT_COMMENT_TOTAL_CHARS)),
         batch=_batch_settings(cfg.get("batch")),
         qualification=_qualification_settings(cfg.get("qualification")),
+        agent_timeout=_agent_timeout(cfg.get("agent_timeout_seconds", DEFAULT_AGENT_TIMEOUT)),
+        commit_per_spec=_commit_per_spec(cfg.get("commit")),
     )
+
+
+def _agent_timeout(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise SystemExit("agent_timeout_seconds must be a positive integer, or 0 for no limit")
+    return value
+
+
+def _commit_per_spec(raw: object) -> bool:
+    table = _table(raw, "commit") or {}
+    _reject_unknown(table, _COMMIT_KEYS, "commit")
+    enabled = table.get("per_spec", False)
+    if not isinstance(enabled, bool):
+        raise SystemExit("[commit].per_spec must be a boolean")
+    return enabled
 
 
 def _table(value: object, name: str) -> dict | None:
@@ -618,11 +698,13 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     return ap.parse_args(argv)
 
 
-def _execute(run: _Run) -> int:
+def _run_phases(run: _Run) -> None:
     try:
         run.run_specs()
     except WorkBackendError as exc:
         run.report["error"] = {"code": exc.code, "message": str(exc)}
+    if run.interrupted:
+        return
     try:
         if not run.stop_after_resume:
             run.close_batch()
@@ -631,13 +713,25 @@ def _execute(run: _Run) -> int:
         run.note_left_over_specs()
     except WorkBackendError as exc:
         run.report["error"] = {"code": exc.code, "message": str(exc)}
+
+
+def _execute(run: _Run) -> int:
+    try:
+        _run_phases(run)
+    except KeyboardInterrupt:  # between agent runs: a tracker call, a policy check or a commit was cut off
+        run.interrupted = True
+    run.report["interrupted"] = run.interrupted
     run.report["pending_updates_total"] = len(run.pending.all())
     report_path = run.save_report()
     print(json.dumps(run.report, indent=2, ensure_ascii=False))
     print(f"run_report={report_path.relative_to(run.root)}")
     if run.report["pending_updates_total"]:
         print("Tracker updates are still owed; finish them with: ae-sdlc work recover", file=sys.stderr)
-    failed = run.report["failed"] or run.report["error"] or run.report["pending_updates_total"]
+    if run.interrupted:
+        print("Run interrupted. Inspect the working tree before requeueing a stopped spec.", file=sys.stderr)
+        return 130
+    failed = (run.report["failed"] or run.report["error"] or run.report["pending_updates_total"]
+              or run.report["commit_error"])
     return 1 if failed or run.report["verification_failed"] else 0
 
 
@@ -656,6 +750,17 @@ def sandbox_mode(allow_unsandboxed: bool) -> str:
     return "unsandboxed"
 
 
+def _enforced_timeout(settings: _Settings, providers: ModuleType, adapter: Any, provider: str) -> int | None:
+    """The agent limit in seconds, or None. The adapters belong to the project and may predate it."""
+    if not settings.agent_timeout:
+        return None
+    if hasattr(providers, "agent_timeout") and getattr(adapter, "STOPS_ON_TIMEOUT", False):
+        return settings.agent_timeout
+    print(f"warning: the installed {provider} adapter cannot enforce agent_timeout_seconds; "
+          "merge the updated files under scripts/ae-sdlc/providers/", file=sys.stderr)
+    return None
+
+
 def run_workflow(root: Path, argv: list[str] | None, providers: ModuleType, open_service: OpenService,
                  runs_dir: Path | None = None, schema: Path | None = None) -> int:
     args = _parse(argv)
@@ -665,17 +770,24 @@ def run_workflow(root: Path, argv: list[str] | None, providers: ModuleType, open
     adapter.check_cli()
     settings = _load_settings(root, args)
     try:
-        with runner_lock(root):
+        with interruptible(), runner_lock(root):
             with open_service() as service:
                 service.backend.get(settings.scope)
+            commits = RunCommits(root) if settings.commit_per_spec else None
+            timeout = _enforced_timeout(settings, providers, adapter, provider)
             stamp, run_dir = _new_run_dir(runs_dir or root / ".ae-sdlc-runtime" / "runs", settings.workflow)
             report = {"workflow": settings.workflow, "scope": settings.scope, "started_at": stamp, "sandbox": sandbox,
                       "completed": [], "blocked": [], "failed": [], "skipped": [], "pending_updates": [],
                       "remote_edits": [], "checkpoints": [], "verification_owed": [], "verification_failed": False,
-                      "error": None}
+                      "error": None, "commit_error": None, "interrupted": False,
+                      "agent_timeout_seconds": timeout, "usage": total_usage([])}
             return _execute(_Run(root, settings, open_service, adapter, provider, providers.BACKGROUND_TAIL,
                                  schema or root / ".ae-sdlc" / "schemas" / "execute-result.schema.json",
-                                 run_dir, report, PendingUpdates(root)))
+                                 run_dir, report, PendingUpdates(root),
+                                 limit_agent=(lambda: providers.agent_timeout(timeout)) if timeout else nullcontext,
+                                 take_usage=getattr(providers, "take_last_record", lambda: None), commits=commits))
+    except CommitError as exc:
+        raise SystemExit(str(exc))
     except WorkItemNotFound as exc:
         raise SystemExit(f"unknown scope: {exc}")
     except WorkBackendError as exc:

@@ -89,7 +89,7 @@ The agent implements the spec, runs its scoped checks and reports its result.
 DONE means implemented, not merged or released. A remote backend configured with
 a review status uses REVIEW instead. Inspect the code and independently verify
 the acceptance criteria before committing or opening a PR yourself.
-If BLOCKED, investigate the cause before using work recover ID --requeue.
+If BLOCKED, investigate the cause before using ae-sdlc unblock ID.
 
 ## 6. Try unattended execution
 
@@ -105,7 +105,8 @@ variable declares isolation; it does not create it. Without a declaration the ru
 warns and continues by default. Set AE_SDLC_REQUIRE_SANDBOX=1 to opt into refusal.
 See [Security](SECURITY.md).
 Review the printed run_report path, checkpoint evidence and Git diff.
-The runner does not schedule itself, commit, push or open PRs.
+The runner does not schedule itself, push or open PRs. It commits only if you enable
+[one commit per spec](WORKFLOW_GUIDE.md#commit-each-accepted-spec).
 
 ## Next steps
 

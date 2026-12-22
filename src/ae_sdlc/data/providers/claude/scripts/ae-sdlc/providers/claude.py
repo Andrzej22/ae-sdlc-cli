@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 from pathlib import Path
+
+from work.process import run_agent
 
 from . import ROOT
 from .telemetry import observed, capture_claude
 
 NAME = "claude"
 LABEL = "Claude Code"
+STOPS_ON_TIMEOUT = True  # run_agent enforces the workflow\'s agent_timeout_seconds
 INVOKE = "/{skill}"
 
 
@@ -35,7 +37,7 @@ def run(skill: str, args: str, tail: str, schema: Path, model: str | None,
     if model:
         cmd += ["--model", model]
     cmd.append(f"/{skill} {args}\n\n{tail}")
-    proc = subprocess.run(cmd, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    proc = run_agent(cmd, cwd=ROOT)
     try:
         envelope = json.loads(proc.stdout)
     except Exception:

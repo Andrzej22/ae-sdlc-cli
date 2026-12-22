@@ -138,7 +138,8 @@ class LocalWorkBackend:
         if rec.type == "spec":
             rec.meta["epic"] = item.parent_id
             rec.meta["dependencies"] = item.dependencies
-        for key in ("dependency_gate", "exit_requirements", "required_checks", "implementation_verification"):
+        for key in ("dependency_gate", "exit_requirements", "required_checks", "implementation_verification",
+                    "complexity"):
             if key in evidence:
                 rec.meta[key] = evidence[key]
             else:

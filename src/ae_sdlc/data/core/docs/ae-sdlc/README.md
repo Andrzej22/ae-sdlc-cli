@@ -31,6 +31,7 @@ How each agent invokes them is listed in `AGENTS.md` (`/name` for Claude Code, C
 
 ```bash
 ae-sdlc status [--ready|--blocked] [SCOPE]
+ae-sdlc unblock SPEC-001
 ae-sdlc prepare-work "<request>"
 ae-sdlc execute-work SPEC-001
 ae-sdlc workflow nightly EPIC-001
