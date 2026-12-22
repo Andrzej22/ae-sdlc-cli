@@ -85,6 +85,8 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("recover", help="finish tracker updates a run still owes, without running an agent")
     p.add_argument("id", nargs="?")
     p.add_argument("--requeue", action="store_true", help="move a stopped spec back to READY so that it runs again")
+
+    sub.add_parser("unblock", help="move a BLOCKED spec back to READY and clear its blocker").add_argument("id")
     return parser
 
 
@@ -159,9 +161,15 @@ def _recover(service: WorkService, args: argparse.Namespace, _: Any) -> dict:
         return service.recover(args.id)
 
 
+def _unblock(service: WorkService, args: argparse.Namespace, _: Any) -> dict:
+    with runner_lock(service.pending.root):
+        return {"unblocked": _summary(service.unblock(args.id))}
+
+
 _HANDLERS: dict[str, Callable[[WorkService, argparse.Namespace, Any], dict]] = {
     "get": _get, "list": _list, "lookup": _lookup, "publish": _publish, "context": _show_context,
     "start": _start, "finish": _finish, "comment": _comment, "recover": _recover,
+    "unblock": _unblock,
 }
 
 

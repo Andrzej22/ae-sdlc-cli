@@ -121,6 +121,9 @@ def main() -> int:
     g.add_argument("--ready", action="store_true")
     g.add_argument("--blocked", action="store_true")
 
+    p = sub.add_parser("unblock", help="move a BLOCKED spec back to READY once its cause is resolved")
+    p.add_argument("id")
+
     sub.add_parser("validate")
 
     p = sub.add_parser("validate-work", help="run project validation checks against a checkpoint")
@@ -150,6 +153,9 @@ def main() -> int:
 
     if a.cmd == "work":
         return run_work(a.argv)
+
+    if a.cmd == "unblock":
+        return run_work(["unblock", a.id])
 
     if a.cmd == "backend":
         try:

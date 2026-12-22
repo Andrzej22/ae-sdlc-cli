@@ -321,7 +321,7 @@ later workflow; completed specs are not repeated.
 | Situation | Action |
 | --- | --- |
 | Tracker update failed after implementation | ae-sdlc work recover; starts no coding agent |
-| Spec BLOCKED, cause resolved | ae-sdlc work recover ID --requeue |
+| Spec BLOCKED, cause resolved | ae-sdlc unblock ID |
 | Agent timed out or run interrupted | Inspect partial edits, then work recover ID --requeue; raise agent_timeout_seconds if the work needs longer |
 | commit_error in the report | Fix the cause and commit the edits yourself; the spec is not run again |
 | Crash left spec IN_PROGRESS | Inspect and reconcile partial edits, then explicitly requeue |

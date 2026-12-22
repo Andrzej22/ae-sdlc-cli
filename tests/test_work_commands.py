@@ -608,6 +608,38 @@ def test_requeue_moves_a_blocked_spec_back_to_ready(project):
     assert rc == 0 and out["requeued"]["status"] == "READY" and status_of(project, "SPEC-001") == "READY"
 
 
+def test_unblock_moves_a_blocked_spec_to_ready_and_clears_the_blocker(project):
+    write_spec(project, "SPEC-001", status="BLOCKED", extra="blocker: why")
+    done = subprocess.run([sys.executable, str(project / "ae-sdlc"), "unblock", "SPEC-001"],
+                          capture_output=True, text=True, cwd=project)
+    out = json.loads(done.stdout)
+    assert done.returncode == 0 and out["unblocked"]["status"] == "READY" and out["unblocked"]["blocker"] is None
+    assert status_of(project, "SPEC-001") == "READY"
+
+
+@pytest.mark.parametrize("status", ["DRAFT", "READY", "IN_PROGRESS", "DONE"])
+def test_unblock_refuses_a_spec_that_is_not_blocked(project, status):
+    write_spec(project, "SPEC-001", status=status)
+    rc, out = work(project, "unblock", "SPEC-001")
+    assert rc == 5 and "only a BLOCKED spec" in out["error"]["message"]
+    assert status_of(project, "SPEC-001") == status
+
+
+def test_unblock_removes_the_blocked_label_on_a_remote_backend(linear, capsys, monkeypatch):
+    project, _ = linear
+    doc = json.dumps({"specs": [{"title": "One", "description": BODY, "status": "READY"}]})
+    spec_id = remote(project, capsys, monkeypatch, "publish", "--json-stdin", stdin=doc)[1]["specs"][0]["id"]
+    remote(project, capsys, monkeypatch, "start", spec_id)
+    blocked = json.dumps({"status": "BLOCKED", "blockers": ["which plan?"]})
+    rc, out = remote(project, capsys, monkeypatch, "finish", spec_id, "--result-stdin", stdin=blocked)
+    assert rc == 0 and out["status"] == "BLOCKED"
+    assert "ae-sdlc-blocked" in remote(project, capsys, monkeypatch, "get", spec_id)[1]["item"]["metadata"]["labels"]
+
+    rc, out = remote(project, capsys, monkeypatch, "unblock", spec_id)
+    assert rc == 0 and out["unblocked"]["status"] == "READY"
+    assert "ae-sdlc-blocked" not in remote(project, capsys, monkeypatch, "get", spec_id)[1]["item"]["metadata"]["labels"]
+
+
 def test_start_refuses_a_spec_with_an_owed_update(project):
     write_spec(project, "SPEC-001", status="IN_PROGRESS")
     pending = project / ".ae-sdlc-runtime" / "pending"

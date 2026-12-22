@@ -110,6 +110,7 @@ The same steps from the shell, headless:
 ae-sdlc --provider claude prepare-work "Add CSV export to the reports page"
 ae-sdlc --provider codex  execute-work SPEC-001        # a different agent can implement it
 ae-sdlc status --ready
+ae-sdlc unblock SPEC-001                               # BLOCKED -> READY, once the cause is resolved
 ae-sdlc --provider codex  workflow nightly EPIC-001 --max-specs 5
 ```
 
@@ -121,7 +122,7 @@ When several providers are installed, select one per command with `--provider` o
 ```text
 DRAFT ──(no blocking questions)──> READY ──> IN_PROGRESS ──> DONE
                                                    │  └─(with status_review)─> REVIEW ──(a person)──> DONE
-                                                   └───────> BLOCKED ──(work recover --requeue)──> READY
+                                                   └───────> BLOCKED ──(ae-sdlc unblock ID)──> READY
 ```
 
 - `DONE` means implemented in the working tree, not merged. On Linear or Jira with `status_review` set (for example

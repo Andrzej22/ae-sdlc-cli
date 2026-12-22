@@ -9,7 +9,7 @@ from .work.process import run_command
 
 # Commands implemented by the ./ae-sdlc file that `init` writes into a repository.
 _PROJECT_COMMANDS = {
-    "prepare-work", "execute-work", "validate-work", "qualify-work", "workflow", "status", "validate", "backend", "work",
+    "prepare-work", "execute-work", "validate-work", "qualify-work", "workflow", "status", "unblock", "validate", "backend", "work",
 }
 
 _PROJECT_HELP = """
@@ -17,6 +17,7 @@ Inside a repository, after ae-sdlc init:
 
   ae-sdlc validate
   ae-sdlc status [--ready|--blocked] [SCOPE]
+  ae-sdlc unblock SPEC-001
   ae-sdlc prepare-work "<request>"
   ae-sdlc execute-work SPEC-001
   ae-sdlc workflow nightly EPIC-001

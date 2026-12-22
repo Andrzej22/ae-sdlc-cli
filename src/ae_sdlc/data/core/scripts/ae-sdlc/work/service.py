@@ -185,6 +185,13 @@ class WorkService:
             raise InvalidTransition(f"{item.id} is {item.status}; only a stopped spec can be requeued")
         return self.backend.transition(item.id, Status.READY)
 
+    def unblock(self, work_id: str) -> WorkItem:
+        """Requeue a spec, but only a BLOCKED one: an IN_PROGRESS spec may still have an agent on it."""
+        item = self.backend.get(work_id)
+        if item.kind != "spec" or item.status != Status.BLOCKED:
+            raise InvalidTransition(f"{item.id} is a {item.status} {item.kind}; only a BLOCKED spec can be unblocked")
+        return self.requeue(item.id)
+
     def epic_progress(self, epic_id: str) -> dict:
         """Count an epic's specs. It is complete only when every spec is DONE and its exit evidence holds.
 

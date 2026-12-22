@@ -89,7 +89,7 @@ The agent implements the spec, runs its scoped checks and reports its result.
 DONE means implemented, not merged or released. A remote backend configured with
 a review status uses REVIEW instead. Inspect the code and independently verify
 the acceptance criteria before committing or opening a PR yourself.
-If BLOCKED, investigate the cause before using work recover ID --requeue.
+If BLOCKED, investigate the cause before using ae-sdlc unblock ID.
 
 ## 6. Try unattended execution
 
