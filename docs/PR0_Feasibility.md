@@ -75,6 +75,8 @@ Also noted: legacy `harness/` per-provider copies still exist at the repo root (
 
 Every row was executed with real credentials in dedicated test projects: Linear `ae-sdlc-test` (`P-AND-1`, issues `AND-5`, `AND-6`) and Jira `AESDLCTEST` (`-1` epic, `-2`, `-3`).
 
+> **Update, 2026-12-22.** Linear's `tools/list` now shows 149 renamed tools (`CreateIssue`, `UpdateIssue`, `RetrieveEntities`, ...) and none of the names below, but the server still answers these names with the same arguments and output. We keep them and probe each unlisted one with arguments that cannot change anything; only "tool not found" counts as missing. The new tools need UUIDs, use different argument shapes and page by offset, and their writes have not been tried. `backend doctor` warns while the old names are unlisted.
+
 | Required capability | Linear | Jira |
 |---|---|---|
 | Read issue + full description | `get_issue` | `getJiraIssue` (`full`, `evidence`, `compact` all return it; `compact` omits `parent`) |

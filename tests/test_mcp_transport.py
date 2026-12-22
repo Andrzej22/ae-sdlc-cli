@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import pytest
+from mcp.server import MCPServer
 
 from ae_sdlc import backend_cli
 from ae_sdlc.work.backend import WorkConfigError
@@ -433,6 +434,66 @@ def test_doctor_reports_missing_required_tool(tmp_path):
         checks = run_doctor("linear", {"team": "Core"}, linear_env(url, tmp_path))
     assert not healthy(checks)
     assert by_name(checks)["tool: add_comment"].state == MISSING
+
+
+def renamed_catalog(monkeypatch, tools):
+    """Serve every tool, but list only a new name, as Linear does since its rename."""
+    real = MCPServer.list_tools
+
+    async def list_tools(self, *args, **kwargs):
+        return [tool for tool in await real(self, *args, **kwargs) if tool.name not in tools]
+    monkeypatch.setattr(MCPServer, "list_tools", list_tools)
+    return {**tools, "UpdateIssue": lambda: ""}
+
+
+def typed_write_tools():
+    """Write tools that validate their arguments, so a probe is refused before the body runs."""
+    def save_issue(id: str, title: str) -> str:
+        raise AssertionError("the doctor must not write")
+
+    def save_comment(issueId: str, body: str) -> str:
+        raise AssertionError("the doctor must not write")
+
+    def save_issue_label(teamId: str, name: str) -> str:
+        raise AssertionError("the doctor must not write")
+    return {f.__name__: f for f in (save_issue, save_comment, save_issue_label)}
+
+
+def test_doctor_accepts_unlisted_tools_that_still_answer(tmp_path, monkeypatch):
+    tools = renamed_catalog(monkeypatch, {**linear_tools(), **typed_write_tools()})
+    with serve(tools) as (url, controls):
+        checks = run_doctor("linear", {"team": "Core"}, linear_env(url, tmp_path))
+    found = by_name(checks)
+    assert healthy(checks), checks
+    assert found["tool: create_issue"].state == "OK" and "not listed" in found["tool: create_issue"].detail
+    assert found["tool catalog"].state == "WARNING"
+    assert found["tool: create_epic"].state == "WARNING"  # optional save_project does not answer
+    assert controls.calls.count("save_issue") == 1
+
+
+def test_doctor_reports_an_unlisted_tool_that_does_not_answer(tmp_path, monkeypatch):
+    tools = {**linear_tools(), **typed_write_tools()}
+    del tools["save_comment"]
+    with serve(renamed_catalog(monkeypatch, tools)) as (url, _):
+        checks = run_doctor("linear", {"team": "Core"}, linear_env(url, tmp_path))
+    assert not healthy(checks)
+    assert by_name(checks)["tool: add_comment"].state == MISSING
+    assert by_name(checks)["tool: create_issue"].state == "OK"
+
+
+def test_calls_to_unlisted_tools_list_the_catalog_once(tmp_path, monkeypatch):
+    listings = []
+    tools = renamed_catalog(monkeypatch, linear_tools())
+    hidden = MCPServer.list_tools
+
+    async def counted(self, *args, **kwargs):
+        listings.append(1)
+        return await hidden(self, *args, **kwargs)
+    monkeypatch.setattr(MCPServer, "list_tools", counted)
+    with serve(tools) as (url, _), McpClient(url, auth.resolve("linear", linear_env(url, tmp_path))) as client:
+        for _ in range(3):
+            assert client.call("get_team", {"query": "Core"}).data == {"id": "Core"}
+    assert len(listings) == 1
 
 
 def test_doctor_rejected_credential_is_denied(tmp_path):

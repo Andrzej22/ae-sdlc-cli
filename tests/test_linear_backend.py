@@ -12,7 +12,7 @@ from ae_sdlc.work.backend import (CapabilityMissing, InvalidTransition, Revision
 from ae_sdlc.work.linear import LinearWorkBackend
 from ae_sdlc.work.linear_status import BLOCKED_LABEL, CANCELED, build_status_mapping
 from ae_sdlc.work.mcp.client import ToolResponse
-from ae_sdlc.work.mcp.errors import ToolFailed, TransportFailure
+from ae_sdlc.work.mcp.errors import InvalidResponse, ToolFailed, TransportFailure
 from ae_sdlc.work.models import Status, WorkItem
 from ae_sdlc.work.service import WorkService
 
@@ -46,24 +46,44 @@ class FakeLinear:
         self.calls, self.lose_response_of = [], set()
         self.clock = 0
         self.tool_names = tools
+        self.unlisted: set[str] = set()  # tools that answer although the catalog omits them
+        self.truncate_lists_at = None
         self.hidden_arguments: set[str] = set()  # arguments the server's published schema does not list
 
     def list_tools(self):
-        names = self.tool_names or [n[5:] for n in dir(self) if n.startswith("tool_") and n != "tool_names"]
+        names = self.tool_names or ALL_TOOLS
         return [SimpleNamespace(name=n, input_schema=self._schema(n)) for n in names]
 
     def _schema(self, tool):
         """Like the real server, publish every argument the tool accepts."""
-        parameters = inspect.signature(getattr(self, f"tool_{tool}")).parameters
+        method = getattr(self, f"tool_{tool}", None)
+        parameters = inspect.signature(method).parameters if method else ()
         return {"properties": {p: {} for p in parameters if p not in self.hidden_arguments}}
 
     def call(self, tool, arguments, *, retry_safe=False):
         self.calls.append((tool, copy.deepcopy(arguments)))
+        if tool not in {*(self.tool_names or ALL_TOOLS), *self.unlisted}:
+            raise InvalidResponse(f"MCP protocol error from mcp.linear.app: Tool {tool} not found")
+        self._validate(tool, arguments)
         data = getattr(self, f"tool_{tool}")(**arguments)
         if tool in self.lose_response_of:
             self.lose_response_of.discard(tool)
             raise TransportFailure("connection dropped after the server applied the request")
         return ToolResponse("", data)
+
+    def _validate(self, tool, arguments):
+        """Reject bad arguments with the real server's wording, before anything is applied."""
+        problems = []
+        for name, parameter in inspect.signature(getattr(FakeLinear, f"tool_{tool}")).parameters.items():
+            if name == "self":
+                continue
+            if name not in arguments:
+                if parameter.default is parameter.empty and tool != "get_issue" or name == "id" and tool == "get_issue":
+                    problems.append(f"{name}: Invalid input: expected string, received undefined")
+            elif name != "limit" and isinstance(arguments[name], int) and name not in self.hidden_arguments:
+                problems.append(f"{name}: Invalid input: expected string, received number")
+        if problems:
+            raise ToolFailed(f"{tool}: Input validation error: Invalid arguments for tool {tool}: {', '.join(problems)}")
 
     def writes(self, tool):
         return [args for name, args in self.calls if name == tool]
@@ -134,7 +154,12 @@ class FakeLinear:
                  and (project is None or i["projectId"] == self._project(project)["uuid"])
                  and (parentId is None or (parent is not None and i["parentId"] == parent["uuid"]))
                  and (query is None or query.lower() in (i["title"] + i["description"]).lower())]
-        return self._page([self._row(i, fields) for i in found], "issues", cursor)
+        listed = [self._row(i, fields) for i in found]
+        for row in listed:
+            if self.truncate_lists_at and len(row.get("description", "")) > self.truncate_lists_at:
+                row["description"] = (row["description"][:self.truncate_lists_at]
+                                      + "… (truncated, use `get_issue` for full description)")
+        return self._page(listed, "issues", cursor)
 
     def tool_save_issue(self, id=None, team=None, title=None, description=None, state=None, labels=None, project=...,
                         addLabels=(), removeLabels=(), blockedBy=(), removeBlockedBy=(), parentId=..., assignee=None):
@@ -215,6 +240,17 @@ class FakeLinear:
                "createdAt": self._tick()}
         self.comments.setdefault(parent, []).append(row)
         return row
+
+
+ALL_TOOLS = [n[5:] for n in dir(FakeLinear) if n.startswith("tool_")]
+# What tools/list returned on 2026-12-22, cut to the tools near ours. The old names still answered.
+CURRENT_CATALOG = ["CreateIssue", "UpdateIssue", "RetrieveEntities", "ListIssues", "PostComment", "CreateProject",
+                   "UpdateProject", "ListProjects", "ListIssueLabels", "CreateIssueLabel", "ListTeams"]
+
+
+def use_current_catalog(fake, *gone):
+    fake.tool_names = CURRENT_CATALOG
+    fake.unlisted = set(ALL_TOOLS) - set(gone)
 
 
 @pytest.fixture
@@ -430,7 +466,7 @@ def test_update_applies_a_dependency_diff(fake, backend):
 
 
 def test_missing_dependency_capability_is_an_error(fake):
-    names = [n[5:] for n in dir(FakeLinear) if n.startswith("tool_") and n != "tool_save_issue"]
+    names = [n for n in ALL_TOOLS if n != "save_issue"]
     fake.tool_names = names
     backend = LinearWorkBackend(fake, {"team": "AND"})
     with pytest.raises(CapabilityMissing, match="save_issue"):
@@ -438,9 +474,68 @@ def test_missing_dependency_capability_is_an_error(fake):
 
 
 def test_missing_project_creation_is_an_error(fake):
-    fake.tool_names = [n[5:] for n in dir(FakeLinear) if n.startswith("tool_") and n != "tool_save_project"]
+    fake.tool_names = [n for n in ALL_TOOLS if n != "save_project"]
     with pytest.raises(CapabilityMissing, match="save_project"):
         LinearWorkBackend(fake, {"team": "AND"}).create(epic())
+
+
+# --- the renamed catalog: the pinned names still answer, but tools/list omits them ---
+
+def test_unlisted_tools_carry_a_spec_through_its_life(fake, backend):
+    use_current_catalog(fake)
+    project = backend.create(epic())
+    first = backend.create(spec("First", parent=project.id))
+    second = backend.create(spec("Second", parent=project.id, deps=[first.id]))
+    assert backend.get(second.id).dependencies == [first.id]
+    first.title = "Renamed"
+    assert backend.update(first).title == "Renamed"
+    assert backend.transition(first.id, Status.IN_PROGRESS).status == Status.IN_PROGRESS
+    assert fake.issues[first.id]["assignee"] == "me"
+    assert backend.transition(first.id, Status.DONE).status == Status.DONE
+    assert backend.add_comment(first.id, "Note").body == "Note"
+
+
+def test_probing_unlisted_tools_changes_nothing_and_happens_once(fake, backend):
+    use_current_catalog(fake)
+    for _ in range(2):
+        backend._require("create_issue")
+        backend._require("create_epic")
+        assert backend._accepts("transition_issue", "assignee")
+        assert not backend._accepts("transition_issue", "nonsense")
+    assert len(fake.calls) == 4
+    assert not (fake.issues or fake.projects or fake.comments or fake.labels)
+
+
+@pytest.mark.parametrize("tool, item", [("save_issue", spec()), ("save_project", epic())])
+def test_a_tool_that_no_longer_answers_is_missing(fake, backend, tool, item):
+    use_current_catalog(fake, tool)
+    with pytest.raises(CapabilityMissing, match=tool):
+        backend.create(item)
+
+
+def test_an_unlisted_tool_without_assignee_is_not_sent_one(fake, backend):
+    use_current_catalog(fake)
+    fake.hidden_arguments = {"assignee"}
+    issue = backend.create(spec())
+    backend.transition(issue.id, Status.IN_PROGRESS)
+    assert "assignee" not in fake.issues[issue.id]
+
+
+def test_a_failed_probe_is_not_reported_as_a_missing_tool(fake, backend, monkeypatch):
+    use_current_catalog(fake)
+    def broken(*_, **__):
+        raise TransportFailure("cannot reach mcp.linear.app")
+    monkeypatch.setattr(fake, "call", broken)
+    with pytest.raises(TransportFailure):
+        backend._require("create_issue")
+
+
+def test_a_long_spec_is_not_created_twice_when_lists_cut_descriptions(fake):
+    fake.truncate_lists_at = 40
+    LinearWorkBackend(fake, {"team": "AND"}).create(spec("Other"))
+    first = LinearWorkBackend(fake, {"team": "AND"}).create(spec())
+    again = LinearWorkBackend(fake, {"team": "AND"}).create(spec())
+    assert again.id == first.id and again.metadata["reused"] and len(fake.issues) == 2
 
 
 # --- update ---
@@ -838,7 +933,7 @@ def test_pinned_search_stays_in_the_project(fake, pinned):
 
 def test_pinned_does_not_need_project_creation(fake):
     fake.tool_save_project(name="Sandbox", addTeams=["AND"])
-    fake.tool_names = [n[5:] for n in dir(FakeLinear) if n.startswith("tool_") and n != "tool_save_project"]
+    fake.tool_names = [n for n in ALL_TOOLS if n != "save_project"]
     assert LinearWorkBackend(fake, {"team": "AND", "project": "Sandbox"}).create(epic()).kind == "epic"
 
 

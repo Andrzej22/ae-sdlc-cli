@@ -70,6 +70,19 @@ def _retry_after(value: str | None) -> float | None:
         return None  # the HTTP-date form; the normal backoff applies
 
 
+class _Session(ClientSession):
+    """The SDK lists every tool again on each call to an unlisted one, looking for an output schema.
+    One listing per connection is enough."""
+
+    _listed: set[str] | None = None
+
+    async def validate_tool_result(self, name: str, result: CallToolResult) -> None:
+        if self._listed is None:
+            self._listed = {tool.name for tool in (await self.list_tools()).tools}
+        if name in self._listed:
+            await super().validate_tool_result(name, result)
+
+
 class McpClient:
     def __init__(self, url: str, credential: Credential, *, timeout: float = 30.0, retries: int = 3,
                  backoff: float = 0.5, sleep: Callable[[float], None] = time.sleep):
@@ -210,7 +223,7 @@ class McpClient:
             http = httpx2.AsyncClient(headers={"Authorization": self._credential.authorization},
                                       timeout=self._timeout, event_hooks={"response": [self._note_response]})
             async with http, streamable_http_client(self.url, http_client=http) as (read, write, *_):
-                async with ClientSession(read, write, read_timeout_seconds=self._timeout) as session:
+                async with _Session(read, write, read_timeout_seconds=self._timeout) as session:
                     await session.initialize()
                     ready.set_result(None)
                     while (item := await self._jobs.get()) is not None:

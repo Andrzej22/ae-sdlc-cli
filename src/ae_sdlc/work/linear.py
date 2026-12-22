@@ -18,7 +18,7 @@ from typing import Any
 from .backend import CapabilityMissing, InvalidTransition, RevisionConflict, WorkConfigError, WorkItemNotFound
 from .linear_status import BLOCKED_LABEL, CANCELED, StatusMapping, build_status_mapping
 from .markers import metadata_evidence
-from .mcp.capabilities import invoke, is_available, operation
+from .mcp.capabilities import answers_unlisted, invoke, is_available, operation, unlisted_accepts
 from .mcp.client import McpClient, ToolResponse
 from .mcp.doctor import rows
 from .mcp.errors import InvalidResponse, ToolFailed, TransportFailure
@@ -29,6 +29,7 @@ MARKER_LABEL = "ae-sdlc"
 EPIC_LABEL = "ae-sdlc-epic"
 _OP_PREFIX = "ae-sdlc-op: "
 _FOOTER = re.compile(r"\s*(?:^[-*_]{3,}\s*)?^ae-sdlc-op:\s*([0-9a-f]{32})\s*\Z", re.MULTILINE)
+_TRUNCATED = re.compile(r"\(truncated, use `?\w+`? for full description\)\s*\Z", re.IGNORECASE)
 _ISSUE_KEY = re.compile(r"[A-Za-z][A-Za-z0-9]*-\d+")
 _PROJECT_KEY = re.compile(r"P-[A-Za-z0-9]+-\d+")
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
@@ -76,6 +77,8 @@ class LinearWorkBackend:
         self._mapping: StatusMapping | None = None
         self._catalog_cache: dict[str, Any] | None = None
         self._labels: set[str] = set()
+        self._unlisted: dict[tuple[str, str | None], bool] = {}  # (tool, argument) -> what probing it showed
+        self._full_op_keys: dict[str, str | None] = {}  # issue id -> operation key a list response cut off
 
     # --- provider access ---
 
@@ -89,12 +92,21 @@ class LinearWorkBackend:
 
     def _require(self, name: str) -> None:
         op = operation("linear", name)
-        if not is_available(op, set(self._catalog())):
+        if is_available(op, set(self._catalog())):
+            return
+        if (op.tool, None) not in self._unlisted:
+            self._unlisted[op.tool, None] = answers_unlisted(self.client, op)
+        if not self._unlisted[op.tool, None]:
             raise CapabilityMissing(f"Linear does not offer {op.tool} to this credential, needed for {name}")
 
     def _accepts(self, name: str, argument: str) -> bool:
-        """Whether the tool's published schema has this argument. Without a schema the answer is no."""
-        tool = self._catalog().get(operation("linear", name).tool)
+        """Whether the tool has this argument, by its published schema or, when unlisted, by its validation."""
+        op = operation("linear", name)
+        tool = self._catalog().get(op.tool)
+        if tool is None:
+            if (op.tool, argument) not in self._unlisted:
+                self._unlisted[op.tool, argument] = unlisted_accepts(self.client, op, argument)
+            return self._unlisted[op.tool, argument]
         schema = getattr(tool, "input_schema", None) or {}
         return argument in (schema.get("properties") or {})
 
@@ -319,9 +331,17 @@ class LinearWorkBackend:
     def _find_created(self, kind: str, key: str) -> WorkItem | None:
         """Scan managed work rather than text search, whose index may lag behind a create."""
         candidates = self._managed_projects() if self._epic_is_project(kind) else self._managed_issues()
-        match = next((i for i in candidates if i.kind == kind and i.metadata["op_key"] == key
-                      and i.status != CANCELED), None)
+        match = next((i for i in candidates if i.kind == kind and i.status != CANCELED
+                      and self._full_op_key(i) == key), None)
         return self.get(match.id) if match else None
+
+    def _full_op_key(self, item: WorkItem) -> str | None:
+        """Linear's lists cut long descriptions, which drops the footer, so those issues are read in full once."""
+        if item.metadata["op_key"] or not _TRUNCATED.search(item.description):
+            return item.metadata["op_key"]
+        if item.id not in self._full_op_keys:
+            self._full_op_keys[item.id] = self._fetch(item.id).metadata["op_key"]
+        return self._full_op_keys[item.id]
 
     def create(self, item: WorkItem, idempotency_key: str | None = None) -> WorkItem:
         """Create the item, or return the one this key already produced with metadata["reused"] set.
