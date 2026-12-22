@@ -263,3 +263,7 @@ per-agent skills, config and adapters. Design notes and the backend plan are in 
 - Validation of results applies to unattended runs. `ae-sdlc work finish`, used by interactive
   sessions, keeps its lighter check.
 - The runner lock uses `fcntl`, so it runs on Linux, macOS and WSL only. Native Windows is not supported.
+
+## License
+
+[MIT](LICENSE)
