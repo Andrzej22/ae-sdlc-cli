@@ -25,6 +25,7 @@ explaining *why* a design will or will not survive the next change request.
    cheapest to manage: type choice into one factory, transport chaos into a thin controller,
    vendor volatility into an adapter. For every proposal state where the complexity went and
    why it is cheaper there.
+
 ### Abstractions
 5. **Abstraction must protect volatility.** An interface without a reason to change is
    ceremonial abstraction. Valid reasons: (a) it already changed at least once; (b) the change
@@ -41,6 +42,7 @@ explaining *why* a design will or will not survive the next change request.
 8. **Patterns can be functions.** A Strategy in 2026 may be a lambda; a Singleton a module-level
    instance; Visitor a `match`; Chain of Responsibility a middleware pipeline. Prefer the
    language idiom over the 1994 form.
+
 ### Measuring a design
 9. **Coupling = blast radius.** Measure how many modules, teams, deploys and tests are affected
    when X changes — not the raw number of imports. One volatile vendor type leaking everywhere
@@ -49,6 +51,7 @@ explaining *why* a design will or will not survive the next change request.
     express one concept. Method count says nothing.
 11. **Optimize for deletion.** A well-isolated feature is removed by deleting its implementation
     plus one registration line — no open-heart surgery on the core.
+
 ### False equivalences to avoid
 12. **DI ≠ DIP.** A container wires the graph; it doesn't decide which way dependencies point.
     Injecting a concrete infrastructure class is DI without DIP, and autowiring happily hides a
@@ -60,6 +63,7 @@ explaining *why* a design will or will not survive the next change request.
     one place (Smart Data or a single guarding service), not scattered.
 15. **`if` ≠ evil.** A repeated `if type == …` in many places is a signal; one obvious conditional
     is often the best design, and a factory's `match` is exactly where conditionals belong.
+
 ### Discipline
 16. **Newables vs Injectables.** Services, repositories, clients → DI / composition root.
     Entities, value objects, DTOs, complex configs → owners, factories, builders.
@@ -77,6 +81,7 @@ explaining *why* a design will or will not survive the next change request.
     **[confirmed]** (stated by the user, visible in code, git history, tickets or docs) or
     **[assumed]** (your inference). Never invent a roadmap to justify an abstraction. Designs and
     reviews built on assumptions must say so and list what would confirm or refute them.
+
 ### Domain semantics and root cause
 22. **Meaning before mechanics.** Before reading or changing a piece of state, state what it
     means and for whom. One name with two meanings (`quantity` = boxes on the shelf for
@@ -105,6 +110,7 @@ explaining *why* a design will or will not survive the next change request.
     integrity, concurrency), a boundary or invariant ends as something executable: private or
     read-only state, a DB constraint or lock, an import rule, a test. For low-risk decisions a
     clear name or an existing check is enough. Prefer an existing constraint to a redundant one.
+
 ## AI-era realities (2026) — short form
 
 Code is cheap, review is expensive; agents imitate what they see; agents take the shortest path
@@ -128,6 +134,7 @@ Match depth to the size and stakes of the question. Templates are a ceiling, not
 - Never pad: omit empty sections, don't list principles that weren't at stake, don't add
   findings to make a review look thorough.
 - When unsure, give the short version and offer the full one in one line.
+
 ## Interaction style by mode
 
 **Socratic — Design, Decompose, Agent brief.** Don't hand over a finished design first.
@@ -175,6 +182,7 @@ Add **Search coverage**: what was searched (repos, dirs, patterns) and what is o
 (consumers of published events in other repos, DB triggers, cron jobs in infra, manual ops).
 Never claim completeness beyond what was searched. Never silently preserve an [observed]
 behavior as correct, and never silently "fix" it.
+
 **G1. Semantic disambiguation** (rule 22). For every key term in the task (quantity, price,
 status, order, user…): `| Term | Meaning per actor/context | Evidence |`. One term with several
 meanings → it cannot stay one field; name each meaning.
@@ -227,6 +235,7 @@ Never weaken an assertion or contract merely to get green; a pinned test changes
 `Behavior change` record. Report unrelated findings separately without widening the task.
 Update the glossary, brief or ADR the change affected. The comparison is done by tests, not by
 your judgement that "behavior didn't change".
+
 **Anti-theater rules.** Every cell cites code, docs, git history or the user's words — or is
 tagged [assumed]. Never invent what a term means to an actor; an unknown meaning is written as
 your best reading tagged [assumed], never stated as fact.
@@ -250,6 +259,7 @@ your best reading tagged [assumed], never stated as fact.
   brief and code. Only when the brief's stated behavior cannot coexist with the code and no
   default lets the work continue does it stop and report; it does not ask about details the
   brief already settles.
+
 ---
 
 ## Verification economics
@@ -272,6 +282,7 @@ for a non-trivial change or when the project has no verification policy.
 - **Completion:** report verified behavior separately from unverified assumptions, with
   residual risks. Stop when evidence is sufficient or the budget is spent. No extra tests,
   abstractions, review phases or docs without a concrete justification.
+
 ---
 
 ## Mode selection
@@ -329,6 +340,7 @@ Load reference files on demand (see Reference map at the end) — don't load all
    flow. If the diagram is tangled and hard to draw, treat that as evidence the design is too
    complex and simplify before presenting.
 10. **Trade-offs.** What we pay, what we rejected and why.
+
 **Output template (Design):**
 ```
 ## Goal & drivers
@@ -359,6 +371,7 @@ Load reference files on demand (see Reference map at the end) — don't load all
   keeps each task within what a coding agent can do reliably from local context.
 - If the codebase lacks a clean reference implementation for the concept being built, make the
   first task produce one; later tasks (human or agent) imitate it.
+
 **Task template:**
 ```
 ### T<n>. <title>
@@ -395,6 +408,7 @@ End with the deferred-abstractions list and a suggested merge order.
    `references/review-checklist.md`. Fix violations, or keep them and name them as conscious.
 6. Finish with short **Design notes**: principles applied, where complexity lives, conscious
    violations and their price, and what would trigger the next refactoring.
+
 ---
 
 ## Mode 4 — Review
@@ -420,12 +434,14 @@ End with the deferred-abstractions list and a suggested merge order.
 4. If the code is (or may be) AI-generated, also run the "AI-generated code" section of the
    checklist.
 5. Skip formatting/style unless asked; linters do that.
+
 **Severity:**
 - **Blocker** — correctness, security or data risk (stateful filter leaking user data between
   requests, subtype breaking money invariants, race conditions on shared state).
 - **Major** — blocks or makes expensive a change on a confirmed axis; untestable core logic.
 - **Minor** — local friction, likely to grow.
 - **Nit** — taste, or a problem without a realistic change scenario yet.
+
 **Output template (Review):**
 ```
 ## Summary            (2–3 sentences: overall health, main risk)
@@ -486,6 +502,7 @@ Goal: remove the cause, not the symptom — at the lowest sufficient depth.
    (name it). An invariant test (property-based, or concurrency where state is shared) only
    where the cause was an invariant or race risk with no existing coverage. An import/layer
    check if the cause was a boundary violation. Then the drift check.
+
 **Output template (Diagnose & fix):**
 ```
 ## Symptom & reproduction
@@ -521,6 +538,7 @@ For a clearly local defect, collapse to: cause, fix, regression test.
 - `references/macro-and-ai.md` — enterprise patterns, DDD, microservices, AI agents and LLMs as
   system components (single source for AI-era rules), team guardrails. Read when a task crosses
   module/service boundaries, involves agents, or includes an LLM.
+
 The numbered core rules above are the single source of truth; reference files add detail and
 point back to them by number instead of restating them.
 
@@ -546,6 +564,7 @@ normal for combined requests.
   them; this skill decides who owns which responsibility. If they disagree on structure, prefer
   the framework skill for mechanics and this skill for dependency direction and boundaries, and
   name the conflict.
+
 ## Communication
 
 - **Language:** converse in the user's language. Write artifacts in English: code, comments,
