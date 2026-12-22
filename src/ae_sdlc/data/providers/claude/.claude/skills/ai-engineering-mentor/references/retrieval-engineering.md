@@ -10,6 +10,7 @@ mandates. Verify vendor capabilities before citing them as current.
   retrieval.
 - Keep source metadata (document id, section, version, permissions, timestamps) attached to
   every chunk; filtering, citation and deletion all depend on it.
+
 ## Chunking
 
 - Fixed-size with overlap as the baseline.
@@ -17,17 +18,20 @@ mandates. Verify vendor capabilities before citing them as current.
 - Parent-child / small-to-big: retrieve small chunks, feed the parent section.
 - Contextual enrichment: prepend document-level context to each chunk before embedding.
 - Choose by measured recall on the user's queries, not by default.
+
 ## Embeddings
 
 - Pick on the user's own data — public leaderboards are a prior, not a verdict.
 - Weigh dimension (storage, latency), multilingual needs, truncatable (Matryoshka) embeddings.
 - A model change means re-embedding everything: plan a dual-index migration and compare recall
   before cutover. This is a large Changeability cost — factor it in when choosing.
+
 ## Freshness and deletion
 
 - Incremental indexing; deletions that actually propagate to the index (GDPR, revoked
   documents).
 - Ask: *"How long between a document changing and the answer changing?"*
+
 ## Permissions
 
 - Enforce ACLs as a filter inside the retrieval query, never by asking the LLM to ignore what
@@ -35,6 +39,7 @@ mandates. Verify vendor capabilities before citing them as current.
 - Sync permission changes into the index; choose tenant isolation (separate index/namespace vs
   row-level filter) by blast radius.
 - Permission leaks via retrieval are among the most common enterprise RAG failures.
+
 ## Vector stores
 
 - **pgvector / pgvectorscale** — a common starting point for most workloads (roughly under
@@ -46,6 +51,7 @@ mandates. Verify vendor capabilities before citing them as current.
 - **Weaviate** — first-class hybrid search (vector + BM25 + filters); larger operational
   surface (the sharding model needs real attention).
 - **Milvus / Zilliz Cloud, Vespa** — billion-scale tiers.
+
 ## Hybrid retrieval and reranking
 
 - Dense + sparse (BM25/SPLADE) fused with Reciprocal Rank Fusion; reported gains on
@@ -53,6 +59,7 @@ mandates. Verify vendor capabilities before citing them as current.
   to measure, not a promise.
 - Cross-encoder rerankers (Cohere, BGE, Jina) as a precision stage; justify the added latency
   with measured gains.
+
 ## Verifying retrieval
 
 - Retrieval has its own metrics (recall@k, MRR/nDCG, context precision) on a labeled query set;

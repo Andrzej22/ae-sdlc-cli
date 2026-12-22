@@ -12,11 +12,13 @@ Decided at system level; the mechanics live in the adapter (pragmatic-architect,
 - Which tools must be idempotent, and the retry budget per call type.
 - Degraded modes: what the product does when the model is unavailable (cached answer, smaller
   model, human handoff, honest error).
+
 ## Versioning
 
 - Prompts, model ids and versions, inference parameters, tool schemas, retrieval configuration,
   datasets and graders are versioned configuration. Together they form the configuration
   fingerprint that evaluation evidence is tied to (`evaluation-engineering.md` §11).
+
 ## Rollout and rollback
 
 - Shadow (run the candidate, don't serve it) → canary (small share of traffic) → A/B or full
@@ -24,6 +26,7 @@ Decided at system level; the mechanics live in the adapter (pragmatic-architect,
 - Rollback is a configuration flip with a pre-agreed trigger metric and owner.
 - Provider model updates are rollouts too: pin versions where the provider allows it and treat
   an unpinned update as an unplanned rollout.
+
 ## Monitoring and drift
 
 - Track per capability: quality proxies (judge scores on sampled traces, user feedback, task
@@ -33,6 +36,7 @@ Decided at system level; the mechanics live in the adapter (pragmatic-architect,
   errors.
 - Tracing with a correlation id across model calls, retrieval and tools; OpenTelemetry +
   OpenInference where possible.
+
 ## Incidents and escaped regressions
 
 - Reproduce with trace replay first (`evaluation-engineering.md` §8): if it reproduces without

@@ -34,6 +34,7 @@ Rules:
 - Push every property as low in the table as it can honestly go. If something can only be
   checked live, ask whether the design could make it checkable lower (validate the model's
   proposal in code; move the rule out of the prompt).
+
 ## 3. Safety vs capability
 
 The model may propose actions, interpretations and decisions. The application must
@@ -45,6 +46,7 @@ requirements and execution outcomes.
   feed it malformed, unauthorized and adversarial proposals deterministically).
 - Enforcement is proven deterministically and must hold regardless of model quality.
 - A zero-failure evaluation sample does not establish an absolute runtime guarantee.
+
 ## 4. Change → evidence matrix
 
 Evaluate changes according to the evidence they invalidate.
@@ -69,6 +71,7 @@ Rules:
   evidence for the affected capabilities — but only those.
 - When several changes land together, the union of their rows applies; batching unrelated
   model-facing changes makes failures harder to attribute.
+
 ## 5. Risk tiers and cadence
 
 Depth follows the cost of being wrong; cadence follows the cost of checking.
@@ -86,6 +89,7 @@ Depth follows the cost of being wrong; cadence follows the cost of checking.
   scheduled runs (nightly, on provider model updates) catch drift that no code change caused.
 - State the tier and why in any evaluation plan; a tier is [assumed] unless the user confirmed
   the risk.
+
 ## 6. Statistical discipline
 
 Treat live model evaluations as measurements of probabilistic behavior, not deterministic
@@ -97,6 +101,7 @@ assertions. Before running, define:
 - Sample size and trial policy.
 - Baseline and candidate configurations.
 - Acceptance thresholds and how uncertainty is handled.
+
 Rules:
 - For stochastic metrics, use repeated trials or confidence estimates when the decision's risk
   and cost require it (R2–R3). For R1, a paired comparison on the affected slice is usually
@@ -109,6 +114,7 @@ Rules:
   bigger random sample.
 - Critical safety violations require investigation even when aggregate quality metrics pass.
 - Do not interpret the absence of observed violations as proof that violations are impossible.
+
 ## 7. Baselines and failure classification
 
 - Use paired baseline/candidate comparisons on equivalent cases and configurations wherever
@@ -116,6 +122,7 @@ Rules:
 - Re-run the baseline when the dataset, grader or environment changed; don't compare against a
   number produced under different conditions.
 - Classify every failure before acting on it:
+
 | Class | Signal | Action |
 |---|---|---|
 | Capability regression | Baseline passes the case, candidate fails consistently | Block or fix |
@@ -126,6 +133,7 @@ Rules:
 | Deterministic runtime defect | Reproducible without the model, or on replay | Belongs in layers 1–3; add a test there |
 
 - Do not classify an unexplained failed run as harmless variance.
+
 ## 8. Trace replay
 
 - Record what crossed the model boundary: the exact request (prompt, parameters, tool
@@ -138,6 +146,7 @@ Rules:
   outputs with a changed grader.
 - Where the code lives (cassettes, fakes, recording adapters) is a code-level decision; with
   pragmatic-architect installed it belongs there.
+
 ## 9. Metrics and datasets
 
 - **Retrieval:** recall@k, MRR/nDCG, context precision.
@@ -150,6 +159,7 @@ Rules:
   hundreds of labeled cases per critical slice), grow it from production failures, slice by
   segment, keep a holdout that is not tuned against.
 - Version datasets; a dataset change is itself a change (§4).
+
 ## 10. Evaluator calibration
 
 - Do not trust a judge automatically. Calibrate against human labels on a sample and report
@@ -160,6 +170,7 @@ Rules:
   outputs shifts substantially.
 - Low agreement means the rubric is ambiguous or the judge is wrong — fix that before scaling
   the evaluation.
+
 ## 11. Evidence storage and reuse
 
 - Preserve enough evidence to reproduce failures, compare configurations and explain
@@ -169,6 +180,7 @@ Rules:
   fingerprint that capability depends on are unchanged.
 - Apply privacy controls, redaction, retention requirements and access restrictions to
   evaluation traces; they often contain production data.
+
 ## 12. Production feedback loop
 
 - Offline evaluation only covers what you thought of. Collect explicit and implicit feedback,
@@ -176,6 +188,7 @@ Rules:
 - Every escaped regression becomes a dataset case and, where possible, a lower-layer test.
 - Scheduled live runs on unchanged code detect provider-side drift; treat a provider model
   update as a model change (§4).
+
 ## 13. Evaluation stack
 
 Start with what the team already has — the test runner (pytest, Vitest) plus the existing
@@ -186,6 +199,7 @@ tracing or observability platform often covers layers 1–4. Add tools only for 
   traces, regression tracking and production monitoring need one place.
 - OpenTelemetry + OpenInference — prefer over proprietary tracing when choosing fresh.
 Verify current capabilities before recommending a specific tool.
+
 ## 14. Anti-patterns
 
 - Live evals on every commit regardless of what changed.

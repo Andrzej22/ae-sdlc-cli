@@ -11,6 +11,7 @@ mandates. Prices, limits and model line-ups change monthly — verify before quo
   quality — at the price of an extra component to evaluate.
 - Every model or version change, including a provider-side update, is a model-facing change
   that needs live evidence for the affected capabilities.
+
 ## API vs self-hosted
 
 - Self-host open-weight models when data residency, sustained volume or a latency floor justify
@@ -19,11 +20,13 @@ mandates. Prices, limits and model line-ups change monthly — verify before quo
   Ollama / llama.cpp are for local development and single-user setups, not multi-tenant
   production.
 - Quantization changes model behavior: treat it as a model change for evaluation purposes.
+
 ## Latency anatomy
 
 - TTFT (time to first token) vs TPOT (time per output token). Streaming improves perceived
   latency, not total. Output length usually dominates — cap it.
 - Agent latency multiplies: tool round-trips × steps.
+
 ## Cost levers
 
 - Prompt/prefix caching with a cache-friendly order (stable system prompt and tool definitions
@@ -32,11 +35,13 @@ mandates. Prices, limits and model line-ups change monthly — verify before quo
 - Semantic caching (with staleness and wrong-hit risk — a cache hit is an unverified answer).
 - Model routing; parallel tool calls; output caps.
 - Evaluation is part of cost: count live-eval inference per change and per release.
+
 ## Structured outputs
 
 - Native schema enforcement / constrained decoding over parse-and-retry where available.
 - It guarantees shape, not truth — still validate semantics in code. Schema validity is then a
   deterministic property and needs no live evaluation.
+
 ## Adaptation ladder
 
 prompting → RAG → examples/few-shot → fine-tuning (format, style, narrow tasks, shorter prompts,
@@ -46,6 +51,7 @@ teacher data).
 - Fine-tuning is a poor way to add fresh knowledge — that's RAG's job.
 - Each rung up raises Changeability cost: a fine-tuned or distilled model must be retrained and
   requalified when the base model, data or task changes.
+
 ## Back-of-envelope
 
 - Cost/day ≈ RPS × 86 400 × (input tokens × input price + output tokens × output price);

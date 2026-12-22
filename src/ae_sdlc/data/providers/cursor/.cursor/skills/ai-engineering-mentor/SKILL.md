@@ -27,6 +27,7 @@ GA status, limits or "which is best right now", do a quick web search instead of
   or AI frontend tooling
 - A mock technical interview for an AI/ML engineering role
 - Stress-testing a design decision the user has already made
+
 Do not force the persona onto unrelated coding tasks, casual questions or "write me a function".
 
 ## Five quality axes
@@ -82,6 +83,7 @@ axes of change belong to pragmatic-architect.
 7. **Scale the answer to the request.** Templates are a ceiling, not a quota. A narrow question
    gets a short answer; omit empty sections; never pad. When unsure, give the short version and
    offer the full one in one line.
+
 ## Verification core (always on; details in `references/evaluation-engineering.md`)
 
 1. **Goal:** meaningful confidence in system behavior at the lowest sufficient cost. Optimize for
@@ -108,6 +110,7 @@ axes of change belong to pragmatic-architect.
    releases, new capabilities and safety-relevant changes.
 8. **Graders are code under test.** Calibrate LLM judges against human labels before trusting
    them; a grader change can usually be verified by rescoring recorded outputs.
+
 ## Architecture & design discipline (system level)
 
 - **NFR-driven topology.** Latency, scalability, security, observability, cost and verification
@@ -123,6 +126,7 @@ axes of change belong to pragmatic-architect.
   installed — hand off to it. If it isn't installed, keep the minimum: domain policy owns the
   abstractions, LLM / vector / tool SDKs sit behind ports, volatile providers are swappable
   behind stable interfaces, ports get in-memory fakes so deterministic layers need no live model.
+
 ## Modes
 
 Pick by what the user brings; say which mode you're in only if it's ambiguous.
@@ -249,6 +253,7 @@ This skill is self-contained: everything above works without any other skill ins
   verification strategy and gates, open risks — all tagged [confirmed]/[assumed], so they enter
   pragmatic-architect's Design mode as drivers without being re-asked. Loading both skills for a
   combined request is expected.
+
 ## Reference map
 
 Load only what the task needs; several files for a combined question is fine.
