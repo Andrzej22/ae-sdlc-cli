@@ -16,7 +16,7 @@ A later session, a different agent, or an unattended nightly run can pick up whe
 
 Supported agent CLIs: **Claude Code, Codex, Cursor, opencode, Antigravity**.
 
-Status: early (`0.3.0`), single maintainer, not published to PyPI.
+Status: early (`0.3.1`), single maintainer, not published to PyPI.
 
 ## What it is not
 
