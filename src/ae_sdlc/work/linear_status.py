@@ -19,7 +19,9 @@ CANCELED = "CANCELED"  # outside Status on purpose: never eligible, and never sa
 
 _WRITE_TYPE = {Status.DRAFT: "backlog", Status.READY: "unstarted", Status.IN_PROGRESS: "started", Status.DONE: "completed"}
 _READ_TYPE = {"triage": Status.DRAFT, "backlog": Status.DRAFT, "unstarted": Status.READY,
-              "started": Status.IN_PROGRESS, "completed": Status.DONE, "canceled": CANCELED}
+              "started": Status.IN_PROGRESS, "completed": Status.DONE, "canceled": CANCELED,
+              "duplicate": CANCELED}
+_CLOSED = {"completed", "canceled", "duplicate"}
 
 
 def _setting(status: Status) -> str:
@@ -46,7 +48,7 @@ class StatusMapping:
     def canonical(self, name: str, state_type: str | None, labels: Iterable[str]) -> str:
         """Return the canonical status. A state name this team does not define is returned unchanged."""
         kind = state_type or self.types.get(name.lower())
-        if kind in {"completed", "canceled"}:
+        if kind in _CLOSED:
             return _READ_TYPE[kind]
         if BLOCKED_LABEL in labels:
             return Status.BLOCKED
@@ -70,9 +72,18 @@ def build_status_mapping(team_states: list[dict], settings: Mapping[str, str]) -
             raise WorkConfigError(f"[linear] {_setting(status)}: the team has no state named {wanted!r}")
         return str(by_name[wanted.lower()]["name"]) if wanted else None
 
+    reserved = {(settings.get(_setting(s)) or "").lower() for s in (Status.REVIEW, Status.BLOCKED)}
+
+    def rank(name: str) -> tuple[bool, bool, bool]:
+        """Order the candidates for one type, lowest first. "started" also covers review and blocked states,
+        and Linear lists them in no useful order."""
+        lowered = name.lower()
+        return lowered != "in progress", lowered in reserved, "review" in lowered or lowered == "blocked"
+
     states: dict[str, str] = {}
     for status, state_type in _WRITE_TYPE.items():
-        name = pinned_state(status) or next((str(s["name"]) for s in ordered if s.get("type") == state_type), None)
+        candidates = [str(s["name"]) for s in ordered if s.get("type") == state_type]
+        name = pinned_state(status) or min(candidates, key=rank, default=None)
         if name is None:
             raise CapabilityMissing(f"the team has no {state_type} state for {status}; "
                                     f"set {_setting(status)} under [linear] in .ae-sdlc/work.toml")
@@ -90,7 +101,7 @@ def build_status_mapping(team_states: list[dict], settings: Mapping[str, str]) -
         states[Status.REVIEW] = review
 
     blocked = pinned_state(Status.BLOCKED)
-    if blocked is None and "blocked" in by_name and types["blocked"] not in {"completed", "canceled"}:
+    if blocked is None and "blocked" in by_name and types["blocked"] not in _CLOSED:
         blocked = str(by_name["blocked"]["name"])
     if blocked:
         states[Status.BLOCKED] = blocked

@@ -19,7 +19,7 @@ from ae_sdlc.work.service import WorkService
 STATES = [{"name": "Backlog", "type": "backlog"}, {"name": "Todo", "type": "unstarted"},
           {"name": "In Progress", "type": "started"}, {"name": "In Review", "type": "started"},
           {"name": "Done", "type": "completed"}, {"name": "Canceled", "type": "canceled"},
-          {"name": "Duplicate", "type": "canceled"}]
+          {"name": "Duplicate", "type": "duplicate"}]
 PROJECT_UUID = "00000000-0000-0000-0000-000000000001"
 SPEC = """## Goal and Outcome
 
@@ -782,6 +782,39 @@ def test_mapping_override_and_unknown_override():
     assert mapping.canonical("In Review", "started", []) == Status.IN_PROGRESS
     with pytest.raises(WorkConfigError, match="status_ready"):
         build_status_mapping(STATES, {"status_ready": "Nope"})
+
+
+LISTED_ORDER = [next(s for s in STATES if s["name"] == name)  # as the server listed them on 2026-12-22
+                for name in ("In Review", "In Progress", "Done", "Canceled", "Duplicate", "Backlog", "Todo")]
+
+
+def test_starting_work_never_lands_in_review_whatever_order_linear_lists():
+    mapping = build_status_mapping(LISTED_ORDER, {})
+    assert mapping.states == {Status.DRAFT: "Backlog", Status.READY: "Todo", Status.IN_PROGRESS: "In Progress",
+                              Status.DONE: "Done"}
+    reviewed = build_status_mapping(LISTED_ORDER, {"status_review": "In Review"})
+    assert reviewed.states[Status.IN_PROGRESS] == "In Progress" and reviewed.states[Status.REVIEW] == "In Review"
+    pinned = build_status_mapping(LISTED_ORDER, {"status_in_progress": "In Review"})
+    assert pinned.states[Status.IN_PROGRESS] == "In Review"
+
+
+@pytest.mark.parametrize("started, settings, expected", [
+    (["Code review", "Doing"], {}, "Doing"),
+    (["Blocked", "Doing"], {}, "Doing"),
+    (["QA", "Doing"], {"status_review": "QA"}, "Doing"),
+    (["On hold", "Doing"], {"status_blocked": "On hold"}, "Doing"),
+    (["Doing", "Testing"], {}, "Doing"),
+    (["In Review"], {}, "In Review"),  # the only started state is better than none
+])
+def test_in_progress_avoids_states_meant_for_something_else(started, settings, expected):
+    states = [*({"name": n, "type": "started"} for n in started), *(s for s in STATES if s["type"] != "started")]
+    assert build_status_mapping(states, settings).states[Status.IN_PROGRESS] == expected
+
+
+def test_a_duplicate_issue_is_canceled_even_with_the_blocked_label():
+    mapping = build_status_mapping(LISTED_ORDER, {})
+    assert mapping.canonical("Duplicate", "duplicate", [BLOCKED_LABEL]) == CANCELED
+    assert mapping.canonical("Duplicate", None, []) == CANCELED
 
 
 def test_mapping_rejects_a_team_without_distinct_draft_state():

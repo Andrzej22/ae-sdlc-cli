@@ -66,7 +66,7 @@ Coding agents never inherit `LINEAR_*` or `ATLASSIAN_*`. For interactive `prepar
 | --- | --- | --- |
 | `DRAFT` | backlog or triage | `status_draft` |
 | `READY` | unstarted | `status_ready`; plus the label `ae-sdlc-ready` when it shares a status with `DRAFT` |
-| `IN_PROGRESS` | started | `status_in_progress` |
+| `IN_PROGRESS` | started, preferring one named In Progress over review or blocked states | `status_in_progress` |
 | `REVIEW` | the started state named by `status_review`; not available without it | `status_review`; not available without it |
 | `BLOCKED` | a native Blocked state, or the label `ae-sdlc-blocked` | `status_blocked`, or the label `ae-sdlc-blocked` |
 | `DONE` | completed | `status_done` |
