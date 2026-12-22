@@ -4,11 +4,25 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ae-sdlc"
-version = "0.2.0"
+version = "0.3.0"
 description = "Install the thin command-driven AE-SDLC harness into a project for one or more coding-agent CLIs."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["mcp>=2.3,<3", "httpx2"]
+keywords = ["coding-agents", "spec-driven-development", "claude-code", "codex", "cli"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development",
+]
+
+[project.urls]
+Repository = "https://github.com/Andrzej22/ae-sdlc-cli"
+Issues = "https://github.com/Andrzej22/ae-sdlc-cli/issues"
 
 [project.scripts]
 ae-sdlc = "ae_sdlc.cli:main"

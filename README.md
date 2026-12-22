@@ -16,7 +16,7 @@ A later session, a different agent, or an unattended nightly run can pick up whe
 
 Supported agent CLIs: **Claude Code, Codex, Cursor, opencode, Antigravity**.
 
-Status: early (`0.2.0`), single maintainer, not published to PyPI.
+Status: early (`0.3.0`), single maintainer, not published to PyPI.
 
 ## What it is not
 
@@ -24,7 +24,8 @@ Status: early (`0.2.0`), single maintainer, not published to PyPI.
   and are logged into.
 - It is not an orchestration framework. Each spec runs in one fresh agent process. There is no harness-managed
   multi-agent loop, review phase or automatic retry. Native provider delegation is optional.
-- It does not merge or open pull requests. The code ends up in your working tree.
+- It does not push, merge or open pull requests. The code ends up in your working tree, or, if you enable
+  `commit.per_spec`, in one local commit per spec on the branch you checked out.
 
 ## Thin by design
 
@@ -73,8 +74,8 @@ for all guides; they are installed under `docs/ae-sdlc/` in your project.
 Requires Python 3.11+ and at least one of the agent CLIs on `PATH`.
 
 ```bash
-git clone <this repo> && cd ae-sdlc
-pipx install .                 # or: uv tool install .
+pipx install git+https://github.com/Andrzej22/ae-sdlc-cli.git
+# or: uv tool install git+https://github.com/Andrzej22/ae-sdlc-cli.git
 
 cd <your project>
 ae-sdlc init --providers claude,codex   # or --providers all; without flags, choose interactively
@@ -130,7 +131,9 @@ DRAFT ──(no blocking questions)──> READY ──> IN_PROGRESS ──> DON
   Stronger `dependency_gate` settings additionally require current validation or qualification evidence.
   An epic is `DONE` only when it has specs, all are `DONE`, and its declared `exit_requirements` are met.
 - `workflow` starts one fresh agent per eligible spec, in dependency order, and writes a report to
-  `.ae-sdlc-runtime/runs/<run>/report.json`.
+  `.ae-sdlc-runtime/runs/<run>/report.json`, including tokens and cost per spec where the agent CLI reports them.
+- An agent run is stopped after `agent_timeout_seconds` (two hours by default), and Ctrl-C or SIGTERM stops the agent
+  and records the spec as `BLOCKED`.
 - Nothing is retried automatically. A failed or crashed spec ends `BLOCKED` until you requeue it.
 - If the tracker update fails after the code is written, it is saved locally and
   `ae-sdlc work recover` finishes it without starting an agent.
@@ -232,6 +235,7 @@ preserve any security restrictions intentionally configured for your project.
 ## Development
 
 ```bash
+git clone https://github.com/Andrzej22/ae-sdlc-cli.git && cd ae-sdlc-cli
 uv sync                              # installs the package plus the dev group (pytest, ruff)
 uv run pytest                        # live Linear/Jira tests are opt-in, see tests/test_e2e_live.py
 uv run ruff check .
