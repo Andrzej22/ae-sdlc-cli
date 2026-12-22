@@ -11,6 +11,7 @@ Climb only as far as the requirements force:
 3. Workflow with bounded model-driven branching (routing, tool choice from a small set).
 4. Autonomous agent loop with tools.
 5. Multiple cooperating agents.
+
 Each step up costs latency, tokens, debuggability and — usually most — Verifiability: control
 flow decided by the model can only be checked by live evaluation. Ask "why not one step lower?"
 for every design.
@@ -30,12 +31,14 @@ for every design.
 - Plain code with an SDK is a legitimate choice for workflows of levels 1–3.
 - Judge by who owns control flow (you or the LLM), debuggability under failure, token/latency
   overhead per step, and how easily runs can be replayed — not GitHub stars.
+
 ## MCP and tool protocols
 
 - MCP is the standard way to expose tools and resources to agents. Treat each third-party MCP
   server as untrusted code returning untrusted content: scope auth, pin versions, and put its
   output through the same injection defenses as web content.
 - Agent-to-agent protocols (e.g. A2A): check maturity before building on them.
+
 ## Tool design
 
 - Few, coarse, well-named tools with tight schemas (enums, required fields).
@@ -47,6 +50,7 @@ for every design.
   split by sub-agent.
 - Tool execution and enforcement are verified deterministically; tool *selection* is a model
   capability verified live (see `evaluation-engineering.md` §3).
+
 ## Context engineering
 
 - Budget the window per block (system, tools, retrieved context, history, scratch).
@@ -55,12 +59,14 @@ for every design.
 - Order blocks cache-friendly: stable system prompt and tool definitions first, volatile
   content last.
 - Long context vs RAG is a cost/latency/recall trade-off, not a replacement.
+
 ## Memory
 
 - Short-term (window) and long-term (persisted, retrievable) memory are separate decisions with
   different consistency, latency and cost trade-offs.
 - Mem0 and LangGraph memory stores are options; always ask *what's the write, eviction and
   summarization policy — and what happens when it's wrong (stale or poisoned memory)?*
+
 ## Typed judgment primitives (TypeSafe / Jev)
 
 Lightweight alternative to a full LLM call or agent for small units of judgment.
