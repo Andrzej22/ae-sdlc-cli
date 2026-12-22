@@ -10,7 +10,7 @@ import pytest
 from ae_sdlc.work.backend import (CapabilityMissing, InvalidTransition, RevisionConflict, WorkBackend, WorkConfigError,
                                   WorkItemNotFound)
 from ae_sdlc.work.linear import LinearWorkBackend
-from ae_sdlc.work.linear_status import BLOCKED_LABEL, CANCELED, build_status_mapping
+from ae_sdlc.work.linear_status import BLOCKED_LABEL, CANCELED, STOPPED_LABEL, build_status_mapping
 from ae_sdlc.work.mcp.client import ToolResponse
 from ae_sdlc.work.mcp.errors import ToolFailed, TransportFailure
 from ae_sdlc.work.models import Status, WorkItem
@@ -602,7 +602,7 @@ def test_blocked_uses_label_and_stores_reason(fake, backend):
     backend.transition(issue.id, Status.IN_PROGRESS)
     blocked = backend.transition(issue.id, Status.BLOCKED, blocker="Need a decision")
     assert blocked.status == Status.BLOCKED and blocked.blocker == "Need a decision"
-    assert BLOCKED_LABEL in fake.issues[issue.id]["labels"] and fake.issues[issue.id]["status"] == "Todo"
+    assert STOPPED_LABEL in fake.issues[issue.id]["labels"] and fake.issues[issue.id]["status"] == "In Progress"
     assert backend.get(issue.id).blocker == "Need a decision"
     assert backend.get_comments(issue.id)[-1].body == "**Blocked:** Need a decision"
 
@@ -627,6 +627,27 @@ def test_removing_the_label_in_linear_unblocks(fake, backend):
     backend.transition(issue.id, Status.BLOCKED, blocker="Why")
     fake.issues[issue.id]["labels"].remove(BLOCKED_LABEL)
     assert backend.get(issue.id).status == Status.READY
+
+
+def test_moving_a_stopped_issue_in_linear_unblocks(fake, backend):
+    issue = backend.create(spec())
+    backend.transition(issue.id, Status.IN_PROGRESS)
+    backend.transition(issue.id, Status.BLOCKED, blocker="Why")
+    fake.tool_save_issue(id=issue.id, state="Todo")
+    ready = backend.get(issue.id)
+    assert ready.status == Status.READY and ready.blocker is None
+    assert backend.transition(issue.id, Status.IN_PROGRESS).status == Status.IN_PROGRESS
+    assert STOPPED_LABEL not in fake.issues[issue.id]["labels"]
+
+
+def test_a_label_set_by_hand_blocks_in_every_open_state(fake, backend):
+    issue = backend.create(spec())
+    fake.issues[issue.id]["labels"].append(BLOCKED_LABEL)
+    for state in ("Backlog", "Todo", "In Progress"):
+        fake.tool_save_issue(id=issue.id, state=state)
+        assert backend.get(issue.id).status == Status.BLOCKED
+    backend.transition(issue.id, Status.BLOCKED)
+    assert BLOCKED_LABEL in fake.issues[issue.id]["labels"] and STOPPED_LABEL not in fake.issues[issue.id]["labels"]
 
 
 def test_done_wins_over_a_stale_blocked_label(fake, backend):

@@ -3,8 +3,9 @@
 Status categories and names cannot decide this at runtime: admins can recategorize a status, and a
 status decides whether an agent runs. A status outside the mapping is reported as it is, so it is
 never executed and never satisfies a dependency. DRAFT and READY may share a status, in which case
-READY is an explicit label. BLOCKED without a mapped status is a label on the current status. Moves
-use the transitions one issue offers now; the workflow itself is never modified.
+READY is an explicit label. BLOCKED without a mapped status is a label on the current status; a spec
+stopped while in progress is unblocked by moving the issue to another status. Moves use the
+transitions one issue offers now; the workflow itself is never modified.
 
 REVIEW exists only when `status_review` names a status (for example "In Review"). Without it the
 project has no review step: finished work goes straight to DONE. Jira cannot tell a review status from
@@ -17,14 +18,13 @@ from typing import Any
 
 from .backend import InvalidTransition, WorkConfigError
 from .models import Status
-from .remote import name_of
+from .remote import BLOCKED_LABEL, STOPPED_LABEL, name_of
 
 READY_LABEL = "ae-sdlc-ready"
-BLOCKED_LABEL = "ae-sdlc-blocked"
 PENDING_LABEL = "ae-sdlc-pending"  # set at creation until links and status are applied
 
 _REQUIRED = (Status.DRAFT, Status.READY, Status.IN_PROGRESS, Status.DONE)
-_OWN_LABELS = {READY_LABEL, BLOCKED_LABEL, PENDING_LABEL}
+_OWN_LABELS = {READY_LABEL, BLOCKED_LABEL, STOPPED_LABEL, PENDING_LABEL}
 
 
 def _setting(status: Status) -> str:
@@ -60,7 +60,7 @@ class StatusPolicy:
         owner = self.owners.get(name.lower())
         if owner == Status.DONE:
             return owner
-        if BLOCKED_LABEL in labels:
+        if BLOCKED_LABEL in labels or (STOPPED_LABEL in labels and owner == Status.IN_PROGRESS):
             return Status.BLOCKED
         if owner in {Status.DRAFT, Status.READY} and self.shared:
             return Status.READY if READY_LABEL in labels else Status.DRAFT
@@ -85,12 +85,17 @@ class StatusPolicy:
                                     f"available: {names}")
         return chosen
 
-    def labels_after(self, target: str, labels: Iterable[str]) -> list[str]:
+    def labels_after(self, target: str, name: str, labels: Iterable[str]) -> list[str]:
+        """Return the labels for a move to target of an issue whose Jira status was name."""
+        labels = list(labels)
+        running = self.owners.get(name.lower()) == Status.IN_PROGRESS
         kept = [label for label in labels if label not in _OWN_LABELS]
-        if target == Status.READY and self.shared:
+        # A blocked spec that was already accepted is READY again, not DRAFT, when a person moves it back.
+        accepted = target == Status.READY or (target == Status.BLOCKED and (running or READY_LABEL in labels))
+        if accepted and self.shared:
             kept.append(READY_LABEL)
         if target == Status.BLOCKED and not self.has_blocked_status:
-            kept.append(BLOCKED_LABEL)
+            kept.append(STOPPED_LABEL if running and BLOCKED_LABEL not in labels else BLOCKED_LABEL)
         return kept
 
     def describe(self) -> str:
@@ -98,7 +103,7 @@ class StatusPolicy:
         if self.shared:
             parts.append(f"READY adds label {READY_LABEL}")
         if not self.has_blocked_status:
-            parts.append(f"BLOCKED=label {BLOCKED_LABEL}")
+            parts.append(f"BLOCKED=label {BLOCKED_LABEL} or {STOPPED_LABEL}")
         return ", ".join(parts)
 
 

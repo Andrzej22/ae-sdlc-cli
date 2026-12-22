@@ -16,14 +16,15 @@ from collections.abc import Mapping
 from typing import Any
 
 from .backend import CapabilityMissing, InvalidTransition, RevisionConflict, WorkConfigError, WorkItemNotFound
-from .linear_status import BLOCKED_LABEL, CANCELED, StatusMapping, build_status_mapping
+from .linear_status import CANCELED, StatusMapping, build_status_mapping
 from .markers import metadata_evidence
 from .mcp.capabilities import invoke, is_available, operation
 from .mcp.client import McpClient, ToolResponse
 from .mcp.doctor import rows
 from .mcp.errors import InvalidResponse, ToolFailed, TransportFailure
 from .models import Status, WorkComment, WorkItem
-from .remote import BLOCKER_MARKER, BLOCKER_PREFIX, COMMENT_MARKER, name_of, op_key, sort_key
+from .remote import (BLOCKED_LABEL, BLOCKER_MARKER, BLOCKER_PREFIX, COMMENT_MARKER, STOPPED_LABEL, name_of, op_key,
+                     sort_key)
 
 MARKER_LABEL = "ae-sdlc"
 EPIC_LABEL = "ae-sdlc-epic"
@@ -472,11 +473,17 @@ class LinearWorkBackend:
         arguments: dict[str, Any] = {"id": item.id, "state": self.mapping.state_for(target)}
         if target == Status.IN_PROGRESS and self._accepts("transition_issue", "assignee"):
             arguments["assignee"] = "me"  # the person whose key runs this, as when Linear starts an issue
-        has_label = BLOCKED_LABEL in item.metadata["labels"]
+        current = [label for label in (BLOCKED_LABEL, STOPPED_LABEL) if label in item.metadata["labels"]]
+        wanted = []
         if target == Status.BLOCKED and self.mapping.uses_blocked_label:
-            if not has_label:
-                self._ensure_label(BLOCKED_LABEL)
-                arguments["addLabels"] = [BLOCKED_LABEL]
-        elif has_label:
-            arguments["removeLabels"] = [BLOCKED_LABEL]
+            state = item.metadata["state"]
+            running = self.mapping.canonical(state, None, ()) == Status.IN_PROGRESS
+            if running:
+                arguments["state"] = state  # stays in place, so that moving the issue is what unblocks it
+            wanted = [STOPPED_LABEL if running and BLOCKED_LABEL not in current else BLOCKED_LABEL]
+        if added := [label for label in wanted if label not in current]:
+            self._ensure_label(added[0])
+            arguments["addLabels"] = added
+        if removed := [label for label in current if label not in wanted]:
+            arguments["removeLabels"] = removed
         return arguments

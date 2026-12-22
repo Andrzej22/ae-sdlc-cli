@@ -68,8 +68,15 @@ Coding agents never inherit `LINEAR_*` or `ATLASSIAN_*`. For interactive `prepar
 | `READY` | unstarted | `status_ready`; plus the label `ae-sdlc-ready` when it shares a status with `DRAFT` |
 | `IN_PROGRESS` | started | `status_in_progress` |
 | `REVIEW` | the started state named by `status_review`; not available without it | `status_review`; not available without it |
-| `BLOCKED` | a native Blocked state, or the label `ae-sdlc-blocked` | `status_blocked`, or the label `ae-sdlc-blocked` |
+| `BLOCKED` | a native Blocked state, or a label (see below) | `status_blocked`, or a label (see below) |
 | `DONE` | completed | `status_done` |
+
+**Blocking and unblocking in the tracker.** With a native Blocked status, move the issue out of it: to the `READY` status to run the spec again. Without one, ae-sdlc uses two labels:
+
+- `ae-sdlc-blocked-in-progress` is set when a run stops. The issue stays in progress, and is blocked only while it is there. Move it to the `READY` status (for example Todo) and the spec is `READY`; the leftover label has no effect and is removed when the spec starts.
+- `ae-sdlc-blocked` blocks in any open status until it is removed. Add it by hand to hold a spec back.
+
+On Jira, when `DRAFT` and `READY` share a status, a stopped spec keeps the label `ae-sdlc-ready`, so moving it back makes it `READY`. Specs blocked by an earlier version lack these labels: use `work recover ID --requeue` once.
 
 **Review step (Linear and Jira, optional).** Without `status_review`, a finished spec goes straight to `DONE`, and `DONE` means implemented in the working tree, not merged. With `status_review = "In Review"` under `[linear]` or `[jira]` (`backend connect` offers it when the team or project has such a state), a finished spec goes to `REVIEW` and waits there until a person marks it Done in the tracker. On Linear `status_review` must name a `started` state other than the In Progress one; on Jira it must name a status no other canonical status uses, and the project's spec type must offer a move to it (`backend doctor` checks that the status exists for the spec type; the epic type is not checked, because an epic never goes to review). A spec in `REVIEW` satisfies its dependents for implementation. A spec can require more by setting `dependency_gate` to `validation` or `qualification`: the dependency must also have that evidence on the current tree. Only `DONE` specs complete an epic, and an epic with `exit_requirements` stays open until a current checkpoint meets them. `DONE` does not mean release-qualified. Opening the branch or pull request is left to a person. The local backend has no review step. Without `status_review` on Jira, a person moving an issue to the workflow's own review status leaves it outside the mapping: it is shown as it is, never runs and never satisfies a dependency.
 
@@ -97,7 +104,7 @@ A `workflow` run starts one fresh agent per eligible spec, in dependency order, 
 | Situation | Command | Effect |
 | --- | --- | --- |
 | The run finished but the tracker update failed (`pending_updates` in the report) | `ae-sdlc work recover [ID]` | Finishes the status and comments. Starts no agent |
-| A spec ended `BLOCKED` and the cause is resolved | `ae-sdlc work recover ID --requeue` | Back to `READY`, so that the next run picks it up |
+| A spec ended `BLOCKED` and the cause is resolved | Move the issue to the `READY` status in the tracker, or `ae-sdlc work recover ID --requeue` | Back to `READY`, so that the next run picks it up |
 | A crash left a spec `IN_PROGRESS` | `ae-sdlc work recover ID --requeue` | Same. Check the working tree first |
 | `prepare-work` failed part-way | Publish the same document again | Existing work is reused, not duplicated |
 

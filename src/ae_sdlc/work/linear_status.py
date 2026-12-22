@@ -13,8 +13,8 @@ from dataclasses import dataclass
 
 from .backend import CapabilityMissing, WorkConfigError
 from .models import Status
+from .remote import BLOCKED_LABEL, STOPPED_LABEL
 
-BLOCKED_LABEL = "ae-sdlc-blocked"
 CANCELED = "CANCELED"  # outside Status on purpose: never eligible, and never satisfies a dependency
 
 _WRITE_TYPE = {Status.DRAFT: "backlog", Status.READY: "unstarted", Status.IN_PROGRESS: "started", Status.DONE: "completed"}
@@ -50,12 +50,14 @@ class StatusMapping:
             return _READ_TYPE[kind]
         if BLOCKED_LABEL in labels:
             return Status.BLOCKED
-        return self.pinned.get(name.lower()) or _READ_TYPE.get(kind or "") or name
+        status = self.pinned.get(name.lower()) or _READ_TYPE.get(kind or "") or name
+        return Status.BLOCKED if STOPPED_LABEL in labels and status == Status.IN_PROGRESS else status
 
     def describe(self) -> str:
         parts = [f"{status}={state}" for status, state in self.states.items()]
         if self.uses_blocked_label:
-            parts.append(f"BLOCKED={self.states[Status.READY]} + label {BLOCKED_LABEL}")
+            parts.append(f"BLOCKED={self.states[Status.READY]} + label {BLOCKED_LABEL}, "
+                         f"or label {STOPPED_LABEL} while in progress")
         return ", ".join(parts)
 
 

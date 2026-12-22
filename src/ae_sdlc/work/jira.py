@@ -375,7 +375,7 @@ class JiraWorkBackend:
         chosen = self.policy.choose_transition(target, item.metadata["state"], lambda: self._offered(item.id))
         if chosen is not None:
             self._call("transition_issue", {"issueIdOrKey": item.id, "transitionId": str(chosen.get("id"))})
-        labels = self.policy.labels_after(target, item.metadata["labels"])
+        labels = self.policy.labels_after(target, item.metadata["state"], item.metadata["labels"])
         if set(labels) != set(item.metadata["labels"]):
             self._call("update_issue", {"issueIdOrKey": item.id, "fields": {"labels": labels}})
 

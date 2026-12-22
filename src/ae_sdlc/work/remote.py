@@ -11,6 +11,11 @@ COMMENT_MARKER = re.compile(r"\s*<!--\s*ae-sdlc-[^>]*-->\s*")
 BLOCKER_MARKER = "<!-- ae-sdlc-blocker -->"
 BLOCKER_PREFIX = "**Blocked:** "
 
+BLOCKED_LABEL = "ae-sdlc-blocked"  # blocks in any open status until it is removed
+# Set when ae-sdlc stops a running spec. It blocks only while the issue stays in progress, so a person
+# unblocks the spec by moving the issue. A separate label keeps a hand-set BLOCKED_LABEL unconditional.
+STOPPED_LABEL = "ae-sdlc-blocked-in-progress"
+
 
 def op_key(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:32]

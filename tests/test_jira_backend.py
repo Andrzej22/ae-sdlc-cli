@@ -10,8 +10,8 @@ import pytest
 from ae_sdlc.work.backend import (CapabilityMissing, InvalidTransition, RevisionConflict, WorkBackend, WorkConfigError,
                                   WorkItemNotFound)
 from ae_sdlc.work.jira import JiraWorkBackend
-from ae_sdlc.work.jira_status import (BLOCKED_LABEL, PENDING_LABEL, READY_LABEL, StatusPolicy, check_mapping,
-                                      propose_mapping)
+from ae_sdlc.work.jira_status import (BLOCKED_LABEL, PENDING_LABEL, READY_LABEL, STOPPED_LABEL, StatusPolicy,
+                                      check_mapping, propose_mapping)
 from ae_sdlc.work.mcp.client import ToolResponse
 from ae_sdlc.work.mcp.errors import PermissionDenied, TransportFailure, failure_from_tool
 from ae_sdlc.work.models import Status, WorkItem
@@ -280,9 +280,42 @@ def test_without_a_blocked_status_the_label_keeps_the_current_status():
     item = backend.create(spec())
     backend.transition(item.id, Status.IN_PROGRESS)
     assert backend.transition(item.id, Status.BLOCKED).status == Status.BLOCKED
-    assert fake.issues[item.id]["status"] == "In Progress" and BLOCKED_LABEL in fake.issues[item.id]["labels"]
+    assert fake.issues[item.id]["status"] == "In Progress" and STOPPED_LABEL in fake.issues[item.id]["labels"]
     assert backend.transition(item.id, Status.IN_PROGRESS).status == Status.IN_PROGRESS
-    assert BLOCKED_LABEL not in fake.issues[item.id]["labels"]
+    assert STOPPED_LABEL not in fake.issues[item.id]["labels"]
+
+
+@pytest.mark.parametrize("statuses, settings", [(NO_BLOCKED, LABEL_BLOCKED), (WITH_BLOCKED, SETTINGS)])
+def test_moving_a_stopped_issue_in_jira_makes_it_ready(statuses, settings):
+    fake = FakeJira(statuses=statuses)
+    backend = JiraWorkBackend(fake, settings)
+    item = backend.create(spec())
+    backend.transition(item.id, Status.IN_PROGRESS)
+    assert backend.transition(item.id, Status.BLOCKED, blocker="Why").status == Status.BLOCKED
+    fake.issues[item.id]["status"] = "To Do"
+    ready = backend.get(item.id)
+    assert ready.status == Status.READY and ready.blocker is None
+    assert backend.transition(item.id, Status.IN_PROGRESS).status == Status.IN_PROGRESS
+    assert not {STOPPED_LABEL, READY_LABEL} & set(fake.issues[item.id]["labels"])
+
+
+def test_a_label_set_by_hand_blocks_in_every_open_status():
+    fake = FakeJira(statuses=NO_BLOCKED)
+    backend = JiraWorkBackend(fake, LABEL_BLOCKED)
+    item = backend.create(spec())
+    fake.issues[item.id]["labels"].append(BLOCKED_LABEL)
+    for name in ("To Do", "In Progress"):
+        fake.issues[item.id]["status"] = name
+        assert backend.get(item.id).status == Status.BLOCKED
+    backend.transition(item.id, Status.BLOCKED)
+    assert BLOCKED_LABEL in fake.issues[item.id]["labels"]
+
+
+def test_a_blocked_draft_stays_a_draft_when_moved_back(fake, backend):
+    item = backend.create(spec(state=Status.DRAFT))
+    backend.transition(item.id, Status.BLOCKED)
+    fake.issues[item.id]["status"] = "To Do"
+    assert backend.get(item.id).status == Status.DRAFT
 
 
 def test_backlog_draft_needs_no_labels():
