@@ -191,7 +191,7 @@ def _print_checks(checks: list[Any]) -> None:
 def doctor(root: Path, provider: str) -> int:
     checks = run_doctor(provider, _settings(root, provider), root=root)
     _print_checks(checks)
-    print("Write operations are verified against the tool catalog only; the doctor never creates data.")
+    print("Write operations are verified without running them; the doctor never creates data.")
     return 0 if healthy(checks) else 1
 
 

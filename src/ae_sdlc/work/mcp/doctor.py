@@ -1,7 +1,8 @@
 """Validate a remote backend with real calls. A successful tools/list does not prove access.
 
-The doctor only reads. Write operations are checked against the catalog and never exercised, because
-a diagnostic must not create issues in a user's project.
+The doctor only reads. Write operations are checked against the catalog, because a diagnostic must not
+create issues in a user's project. A Linear write tool missing from the catalog is called with arguments
+its validation rejects, which shows that it exists and changes nothing.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from ..backend import WorkBackendError
 from ..jira_status import StatusPolicy, check_mapping
 from ..linear_status import build_status_mapping
 from . import auth
-from .capabilities import discover_catalog, invoke, is_available, operation, operations
+from .capabilities import answers_unlisted, discover_catalog, invoke, is_available, operation, operations
 from .client import McpClient, provider_endpoint
 from .errors import AuthRejected, CredentialsMissing, McpFailure, PermissionDenied
 
@@ -162,14 +163,21 @@ def run_doctor(provider: str, settings: Mapping[str, str], env: Mapping[str, str
         with McpClient(url, credential) as client:
             checks.append(Check("connection", OK, url))
             catalog = discover_catalog(provider, url, credential, client)
+            hidden = {op.tool: op for op in operations(provider) if not is_available(op, catalog)}
+            unlisted = {tool: answers_unlisted(client, op) for tool, op in hidden.items()}
             for op in operations(provider):
                 if is_available(op, catalog):
                     checks.append(Check(f"tool: {op.name}", OK, op.tool))
+                elif unlisted[op.tool]:
+                    checks.append(Check(f"tool: {op.name}", OK, f"{op.tool} (not listed, but the server answers it)"))
                 elif op.required:
                     checks.append(Check(f"tool: {op.name}", MISSING, f"{op.tool} is not visible to this credential"))
                 else:
                     checks.append(Check(f"tool: {op.name}", WARNING,
                                         f"{op.tool} is not visible; this optional capability is unavailable"))
+            if any(unlisted.values()):
+                checks.append(Check("tool catalog", WARNING, f"{provider} still answers tools it no longer lists; "
+                                                             "if it drops them, ae-sdlc needs an update"))
             probe = _Probe(checks)
             (_probe_linear if provider == "linear" else _probe_jira)(client, settings, probe)
     except McpFailure as exc:
